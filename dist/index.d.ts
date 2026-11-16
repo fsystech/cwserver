@@ -21,6 +21,7 @@ export { UploadFileInfo, type IBodyParser } from './lib/body-parser';
 export { type IPostedFileInfo } from './lib/posted-file-info';
 export type { IResponse } from './lib/response';
 export type { CompressionType } from './lib/app-global';
+export { getClientIp, parseIp } from './lib/network-utils';
 export type { IoResult, QResult, QueryResult } from './lib/db-type';
 export { ConsoleColor, Logger, ShadowLogger, LogTime } from './lib/logger';
 export { type ICwServer, SessionSecurity, ServerEncryption } from './lib/server';

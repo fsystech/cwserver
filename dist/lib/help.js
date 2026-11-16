@@ -22,13 +22,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.parseCookie = parseCookie;
 exports.escapePath = escapePath;
 exports.parseUrl = parseUrl;
-exports.parseIp = parseIp;
-exports.getClientIp = getClientIp;
 exports.injectPrototype = injectPrototype;
 // 4:03 PM 2/7/2026
 // by rajib chy
 const node_url_1 = require("node:url");
-const app_static_1 = require("./app-static");
 /**
  * Parses an HTTP `Cookie` header into a dictionary of cookie names and values.
  *
@@ -144,56 +141,6 @@ function parseUrl(urlStr) {
             query: {}
         });
     }
-}
-/**
- * Parses a URL string, including its query string into an object. Returns an object with a null
- * pathname and empty query when no URL is given.
- *
- * @param url URL or request URL to parse.
- * @returns The parsed URL object with query parsed.
- */
-// export function parseUrl(url?: string): UrlWithParsedQuery {
-//     if (url) {
-//         return urlHelpers.parse(url, true);
-//     }
-//     return Object.create({
-//         pathname: null, query: {}
-//     });
-// }
-/**
- * Normalizes an IP address.
- *
- * If the input is an IPv4-mapped IPv6 address (e.g. "::ffff:192.168.0.1"),
- * the IPv4 portion is extracted and returned.
- * Otherwise, the original IP string is returned unchanged.
- *
- * @param {string} ip - The IP address to normalize.
- * @returns {string} The normalized IP address.
- */
-function parseIp(ip) {
-    const normalized = ip.trim().toLowerCase();
-    if (normalized.startsWith("::ffff:")) {
-        return normalized.substring(7);
-    }
-    return normalized;
-}
-/**
- * Determines the client IP address from the first x-forwarded-for entry, falling back to the socket's
- * remote address, normalising IPv4-mapped IPv6 addresses.
- *
- * @param req Incoming request.
- * @returns The client IP address as a string.
- */
-function getClientIp(req) {
-    const res = req.headers['x-forwarded-for'];
-    let ip;
-    if (res && typeof (res) === 'string') {
-        ip = parseIp(res.split(',')[0]);
-        if (ip)
-            return ip;
-    }
-    ip = parseIp((0, app_static_1.toString)(req.socket.remoteAddress));
-    return (0, app_static_1.toString)(ip);
 }
 /**
  * Injects (copies) all prototype members (methods/getters/setters) from a source class

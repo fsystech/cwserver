@@ -22,8 +22,6 @@
 // by rajib chy
 
 import { URL, UrlWithParsedQuery } from 'node:url';
-import { toString } from './app-static';
-import type { IRequest } from './request';
 
 /**
  * Parses an HTTP `Cookie` header into a dictionary of cookie names and values.
@@ -163,60 +161,6 @@ export function parseUrl(urlStr?: string): UrlWithParsedQuery {
             query: {}
         });
     }
-}
-
-/**
- * Parses a URL string, including its query string into an object. Returns an object with a null
- * pathname and empty query when no URL is given.
- *
- * @param url URL or request URL to parse.
- * @returns The parsed URL object with query parsed.
- */
-// export function parseUrl(url?: string): UrlWithParsedQuery {
-//     if (url) {
-//         return urlHelpers.parse(url, true);
-//     }
-//     return Object.create({
-//         pathname: null, query: {}
-//     });
-// }
-
-/**
- * Normalizes an IP address.
- *
- * If the input is an IPv4-mapped IPv6 address (e.g. "::ffff:192.168.0.1"),
- * the IPv4 portion is extracted and returned.
- * Otherwise, the original IP string is returned unchanged.
- *
- * @param {string} ip - The IP address to normalize.
- * @returns {string} The normalized IP address.
- */
-export function parseIp(ip: string): string | void {
-    const normalized = ip.trim().toLowerCase();
-
-    if (normalized.startsWith("::ffff:")) {
-        return normalized.substring(7);
-    }
-
-    return normalized;
-}
-
-/**
- * Determines the client IP address from the first x-forwarded-for entry, falling back to the socket's
- * remote address, normalising IPv4-mapped IPv6 addresses.
- *
- * @param req Incoming request.
- * @returns The client IP address as a string.
- */
-export function getClientIp(req: IRequest): string {
-    const res = req.headers['x-forwarded-for'];
-    let ip: string | void;
-    if (res && typeof (res) === 'string') {
-        ip = parseIp(res.split(',')[0]);
-        if (ip) return ip;
-    }
-    ip = parseIp(toString(req.socket.remoteAddress));
-    return toString(ip);
 }
 
 type Ctor<T = any> = new (...args: any[]) => T;

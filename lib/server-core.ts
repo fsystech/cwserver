@@ -603,7 +603,7 @@ class Application extends EventEmitter implements IApplication {
                 response.isAlive = false;
 
                 if (!this._isDebug) {
-                    _ctxManager.removeContext(request.id)
+                    _ctxManager.removeContext(request.id);
                 } else {
                     this.emit('response-end', request, response);
                 }

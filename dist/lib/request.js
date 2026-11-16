@@ -27,6 +27,7 @@ const node_http_1 = require("node:http");
 const app_static_1 = require("./app-static");
 const app_util_1 = require("./app-util");
 const help_1 = require("./help");
+const network_utils_1 = require("./network-utils");
 const MOBILE_RE = /mobile/i;
 /**
  * The server's preferred response compression algorithm.
@@ -144,7 +145,7 @@ class Request extends node_http_1.IncomingMessage {
     get ip() {
         if (this._ip !== undefined)
             return this._ip;
-        this._ip = (0, help_1.getClientIp)(this);
+        this._ip = (0, network_utils_1.getClientIp)(this);
         return this._ip;
     }
     /**

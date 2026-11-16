@@ -25,9 +25,10 @@ import { IncomingMessage } from 'node:http';
 import { toString } from './app-static';
 import { Util } from './app-util';
 import { UrlWithParsedQuery } from 'node:url';
-import { escapePath, getClientIp, parseCookie, parseUrl } from './help';
+import { escapePath, parseCookie, parseUrl } from './help';
 import type { ISession } from './session';
 import type { CompressionType } from './app-global';
+import { getClientIp } from './network-utils';
 
 type ParsedUrlQuery = { [key: string]: string | string[] | undefined; };
 

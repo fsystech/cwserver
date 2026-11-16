@@ -31,7 +31,7 @@ import {
 import { IApplication, NextFunction } from '../lib/server-core';
 import { IRequest } from '../lib/request';
 import { IResponse } from '../lib/response';
-import { parseCookie, parseUrl, getClientIp, escapePath } from '../lib/help';
+import { parseCookie, parseUrl, escapePath } from '../lib/help';
 
 import { IController } from '../lib/app-controller';
 import { _ctxManager } from '../lib/context';
@@ -41,7 +41,8 @@ import { SocketClient, SocketErr1, SocketErr2 } from './socket-client';
 import {
 	ICwServer, IContext, IPostedFileInfo, UploadFileInfo, IBodyParser,
 	socketInitilizer, getBodyParser, HttpCache as _HttpCache,
-	HttpMimeHandler, Streamer, Encryption, SessionSecurity, Session, registerView
+	HttpMimeHandler, Streamer, Encryption, SessionSecurity, Session, registerView,
+	getClientIp
 } from '../index';
 import { toString } from '../lib/app-static';
 import { decodeBodyBuffer } from '../lib/body-parser';

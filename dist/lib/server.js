@@ -332,7 +332,6 @@ class SessionSecurity {
             // prevent session hijack
             req.session.isAuthenticated = false;
         }
-        return;
     }
 }
 exports.SessionSecurity = SessionSecurity;
