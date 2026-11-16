@@ -233,14 +233,16 @@ function getRouteInfo(reqPath, handlerInfos, method) {
         }
         const layerParts = (_a = layer.pathArray) !== null && _a !== void 0 ? _a : [];
         const requestParam = { query: {}, match: [] };
-        // Precompute param indexes once (avoid findIndex inside loop)
-        let paramIndexes = null;
-        if (layerParts.length > 0) {
+        // Param indexes depend only on the route, so compute them once and cache them on the layer.
+        let paramIndexes = layer.paramIndexes;
+        if (paramIndexes === undefined) {
             paramIndexes = [];
             for (let p = 0; p < layerParts.length; p++) {
                 if (layerParts[p].indexOf(":") === 0)
                     paramIndexes.push(p);
             }
+            if (layer.pathArray)
+                layer.paramIndexes = paramIndexes;
         }
         let paramPtr = 0;
         for (let m = 1; m < rmatch.length; m++) {
@@ -251,7 +253,7 @@ function getRouteInfo(reqPath, handlerInfos, method) {
                 pathToArray(mstr, requestParam.match);
                 continue;
             }
-            const idx = paramIndexes && paramPtr < paramIndexes.length
+            const idx = paramPtr < paramIndexes.length
                 ? paramIndexes[paramPtr++]
                 : -1;
             if (idx < 0) {

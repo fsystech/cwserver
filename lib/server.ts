@@ -54,11 +54,17 @@ export type AppHandler = (
 
 export interface IServerEncryption {
     encrypt(plainText: string): string;
-    decrypt(encryptedText: string): string;
+    /**
+     * @param allowLegacy Accept the unauthenticated legacy (AES-128-CBC) format. Pass `false` for any value
+     * that comes from a client (cookies, query strings). Default `true`.
+     */
+    decrypt(encryptedText: string, allowLegacy?: boolean): string;
     encryptToHex(plainText: string): string;
-    decryptFromHex(encryptedText: string): string;
+    /** @param allowLegacy See {@link IServerEncryption.decrypt}. */
+    decryptFromHex(encryptedText: string, allowLegacy?: boolean): string;
     encryptUri(plainText: string): string;
-    decryptUri(encryptedText: string): string;
+    /** @param allowLegacy See {@link IServerEncryption.decrypt}. */
+    decryptUri(encryptedText: string, allowLegacy?: boolean): string;
 }
 
 export interface IDatabaseConfig {
@@ -522,8 +528,8 @@ export class ServerEncryption implements IServerEncryption {
      * @param encryptedText Encrypted text to decrypt.
      * @returns The decrypted plain text.
      */
-    decrypt(encryptedText: string): string {
-        return Encryption.decrypt(encryptedText, this.cryptoInfo);
+    decrypt(encryptedText: string, allowLegacy: boolean = true): string {
+        return Encryption.decrypt(encryptedText, this.cryptoInfo, allowLegacy);
     }
     /**
      * Encrypts plain text and returns the result hex encoded.
@@ -540,8 +546,8 @@ export class ServerEncryption implements IServerEncryption {
      * @param encryptedText Hex encoded encrypted text.
      * @returns The decrypted plain text.
      */
-    decryptFromHex(encryptedText: string): string {
-        return Encryption.decryptFromHex(encryptedText, this.cryptoInfo);
+    decryptFromHex(encryptedText: string, allowLegacy: boolean = true): string {
+        return Encryption.decryptFromHex(encryptedText, this.cryptoInfo, allowLegacy);
     }
     /**
      * Encrypts plain text into a URI-safe encrypted string.
@@ -558,8 +564,8 @@ export class ServerEncryption implements IServerEncryption {
      * @param encryptedText URI-safe encrypted text.
      * @returns The decrypted plain text.
      */
-    decryptUri(encryptedText: string): string {
-        return Encryption.decryptUri(encryptedText, this.cryptoInfo);
+    decryptUri(encryptedText: string, allowLegacy: boolean = true): string {
+        return Encryption.decryptUri(encryptedText, this.cryptoInfo, allowLegacy);
     }
 }
 
@@ -1355,8 +1361,10 @@ export class CwServer implements ICwServer {
         if (!value)
             return session;
 
+        // Session cookies are client-controlled: accept only the authenticated format,
+        // so tampered or forged legacy (unauthenticated) cookies are rejected.
         const str: string = Encryption.decryptFromHex(
-            value, this._config.session.key
+            value, this._config.session.key, false
         );
 
         if (!str) {
@@ -1991,8 +1999,11 @@ export function initilizeServer(appRoot: string, wwwName?: string): IAppUtility 
 
             if (hasHiddenDirectory) {
 
+                // Case-insensitive: on Windows/macOS file systems "/Secret/x" and "/secret/x"
+                // are the same file, so a case-sensitive check could be bypassed.
+                const lowerPath = reqPath.toLowerCase();
                 const isHidden = _server.config.hiddenDirectory.some(
-                    dir => reqPath.startsWith(dir)
+                    dir => lowerPath.startsWith(dir.toLowerCase())
                 );
 
                 if (isHidden) {

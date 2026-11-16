@@ -28,7 +28,7 @@ import { UrlWithParsedQuery } from 'node:url';
 import { escapePath, parseCookie, parseUrl } from './help';
 import type { ISession } from './session';
 import type { CompressionType } from './app-global';
-import { getClientIp } from './network-utils';
+import { getClientIp, getPeerIp, isLoopback } from './network-utils';
 
 type ParsedUrlQuery = { [key: string]: string | string[] | undefined; };
 
@@ -230,14 +230,18 @@ export class Request extends IncomingMessage implements IRequest {
     }
 
     /**
-     * Determines whether the client address is a loopback address (::1 or 127.0.0.1); the result is
-     * cached.
+     * Determines whether the request originates from the local machine; the result is cached.
+     *
+     * Both the socket peer address and the resolved client IP ({@link ip}) must be loopback
+     * addresses (127.0.0.0/8 or ::1). Checking the socket stops remote clients from spoofing
+     * "local" with `X-Real-IP` / `X-Forwarded-For`. Checking the client IP keeps requests that
+     * a reverse proxy on the same host forwards for remote visitors from being treated as local.
      *
      * @returns True if the request originates from localhost.
      */
-    public get isLocal() {
-        if (this._isLocal !== undefined) return this._isLocal;
-        this._isLocal = this.ip === '::1' || this.ip === '127.0.0.1';
+    public get isLocal(): boolean {
+        if (this._isLocal !== undefined && this._isLocal !== null) return this._isLocal;
+        this._isLocal = isLoopback(getPeerIp(this)) && isLoopback(this.ip);
         return this._isLocal;
     }
 

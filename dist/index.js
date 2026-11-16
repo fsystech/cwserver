@@ -55,7 +55,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.FileDescription = exports.FileInfoCacheHandler = exports.appVersion = exports.readAppVersion = exports.App = exports.ServerEncryption = exports.SessionSecurity = exports.LogTime = exports.ShadowLogger = exports.Logger = exports.ConsoleColor = exports.parseIp = exports.getClientIp = exports.setMimeType = exports.getMimeType = exports.defaultHeaders = exports.getBodyParser = exports.createProjectTemplate = exports.Session = exports.wsClient = exports.socketInitilizer = exports.HttpMimeHandler = exports.registerView = exports.HttpCache = exports.Encryption = exports.initilizeServer = exports.Streamer = exports.parseCookie = exports.Util = exports.fsw = void 0;
+exports.FileDescription = exports.FileInfoCacheHandler = exports.appVersion = exports.readAppVersion = exports.App = exports.ServerEncryption = exports.SessionSecurity = exports.LogTime = exports.ShadowLogger = exports.Logger = exports.ConsoleColor = exports.getTrustProxy = exports.setTrustProxy = exports.parseIp = exports.getPeerIp = exports.getClientIp = exports.setMimeType = exports.getMimeType = exports.defaultHeaders = exports.getBodyParser = exports.createProjectTemplate = exports.Session = exports.wsClient = exports.socketInitilizer = exports.HttpMimeHandler = exports.registerView = exports.HttpCache = exports.Encryption = exports.initilizeServer = exports.Streamer = exports.parseCookie = exports.Util = exports.fsw = void 0;
 // 3:56 PM 5/9/2020
 // by rajib chy
 exports.fsw = __importStar(require("./lib/fsw"));
@@ -91,7 +91,10 @@ Object.defineProperty(exports, "getMimeType", { enumerable: true, get: function 
 Object.defineProperty(exports, "setMimeType", { enumerable: true, get: function () { return http_mime_types_1.setMimeType; } });
 var network_utils_1 = require("./lib/network-utils");
 Object.defineProperty(exports, "getClientIp", { enumerable: true, get: function () { return network_utils_1.getClientIp; } });
+Object.defineProperty(exports, "getPeerIp", { enumerable: true, get: function () { return network_utils_1.getPeerIp; } });
 Object.defineProperty(exports, "parseIp", { enumerable: true, get: function () { return network_utils_1.parseIp; } });
+Object.defineProperty(exports, "setTrustProxy", { enumerable: true, get: function () { return network_utils_1.setTrustProxy; } });
+Object.defineProperty(exports, "getTrustProxy", { enumerable: true, get: function () { return network_utils_1.getTrustProxy; } });
 var logger_1 = require("./lib/logger");
 Object.defineProperty(exports, "ConsoleColor", { enumerable: true, get: function () { return logger_1.ConsoleColor; } });
 Object.defineProperty(exports, "Logger", { enumerable: true, get: function () { return logger_1.Logger; } });

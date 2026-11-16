@@ -152,8 +152,12 @@ export declare class Request extends IncomingMessage implements IRequest {
      */
     set session(val: ISession);
     /**
-     * Determines whether the client address is a loopback address (::1 or 127.0.0.1); the result is
-     * cached.
+     * Determines whether the request originates from the local machine; the result is cached.
+     *
+     * Both the socket peer address and the resolved client IP ({@link ip}) must be loopback
+     * addresses (127.0.0.0/8 or ::1). Checking the socket stops remote clients from spoofing
+     * "local" with `X-Real-IP` / `X-Forwarded-For`. Checking the client IP keeps requests that
+     * a reverse proxy on the same host forwards for remote visitors from being treated as local.
      *
      * @returns True if the request originates from localhost.
      */

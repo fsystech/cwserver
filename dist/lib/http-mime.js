@@ -100,16 +100,19 @@ const RAW_CACHE_MAX_FILE_SIZE = 512 * 1024;
 /** Maximum number of files held in the raw cache. */
 const RAW_CACHE_MAX_ENTRIES = 512;
 class MimeHandler {
-    /**
-     * Builds the absolute path of the on-disk gzip cache file for the requested resource, from the temp
-     * path and an MD5 of the request path plus its extension.
-     *
-     * @param ctx Request context providing the server config, request path and extension.
-     * @returns Absolute path of the .cache file.
-     */
     static getCachePath(ctx) {
-        const path = _path.join(ctx.server.config.staticFile.tempPath, encryption_1.Encryption.toMd5(ctx.path));
-        return _path.resolve(`${path}.${ctx.extension}.cache`);
+        const tempPath = ctx.server.config.staticFile.tempPath;
+        const memoKey = `${tempPath}\0${ctx.path}\0${ctx.extension}`;
+        let cachePath = this._cachePathMemo.get(memoKey);
+        if (cachePath !== undefined)
+            return cachePath;
+        const path = _path.join(tempPath, encryption_1.Encryption.toMd5(ctx.path));
+        cachePath = _path.resolve(`${path}.${ctx.extension}.cache`);
+        if (this._cachePathMemo.size >= this.CACHE_PATH_MEMO_MAX) {
+            this._cachePathMemo.clear();
+        }
+        this._cachePathMemo.set(memoKey, cachePath);
+        return cachePath;
     }
     /**
      * Serves a gzip-compressed response from the in-memory cache, replying 304 when the client's ETag or
@@ -471,6 +474,19 @@ class MimeHandler {
 MimeHandler._mamCache = new Map();
 MimeHandler._rawCache = new Map();
 MimeHandler._fileInfo = new file_info_1.FileInfoCacheHandler();
+/**
+ * Builds the absolute path of the on-disk gzip cache file for the requested resource, from the temp
+ * path and an MD5 of the request path plus its extension.
+ *
+ * @param ctx Request context providing the server config, request path and extension.
+ * @returns Absolute path of the .cache file.
+ */
+/**
+ * Memoized cache-file paths. Computing one costs an MD5 plus two path operations and the result
+ * only depends on (tempPath, path, extension), so it is remembered. Bounded: cleared when full.
+ */
+MimeHandler._cachePathMemo = new Map();
+MimeHandler.CACHE_PATH_MEMO_MAX = 4096;
 class HttpMimeHandler {
     /**
      * Looks up the MIME type for a file extension, adding a UTF-8 charset for text and JS/JSON types.

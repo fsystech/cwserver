@@ -34,6 +34,21 @@ import { FileInfoCacheHandler, type IFileInfoCacheHandler } from './file-info';
 
 const _fsp = _fs.promises;
 
+/**
+ * Checks whether `target` is `root` itself or lies inside it, after resolving both paths.
+ * On Windows the comparison is case-insensitive (path.relative handles this).
+ *
+ * @param root Directory that must contain the target.
+ * @param target Path to check.
+ * @returns True if target is within root.
+ */
+function _isInside(root: string, target: string): boolean {
+    const rel = _path.relative(_path.resolve(root), _path.resolve(target));
+    if (rel === '') return true;
+    if (_path.isAbsolute(rel)) return false; // different drive on Windows
+    return rel !== '..' && !rel.startsWith(`..${_path.sep}`);
+}
+
 enum ContentType {
     JS = 0,
     CSS = 1,
@@ -156,19 +171,28 @@ class Bundlew {
         }
 
         let absolute: string = "";
+        let allowedRoot: string = "";
 
         if (/\$virtual/gi.test(fname)) {
 
             absolute = _path.resolve(fname.replace(/\$.+?\//gi, (m) => {
                 const vinfo = server.virtualInfo(`/${m.split("_")[1].replace("/", "")}`);
                 if (!vinfo) throw new Error(`No virtual info found for ${fname}`);
+                allowedRoot = vinfo.root;
                 return `${vinfo.root}/`;
             }));
 
         } else {
 
             absolute = server.formatPath(fname, true);
+            allowedRoot = server.getRoot();
 
+        }
+
+        // Defense in depth: never serve a file outside the application root
+        // (or the matching virtual directory root), even if the file list contains `..`.
+        if (!allowedRoot || !_isInside(allowedRoot, absolute)) {
+            throw new Error(`Access denied\r\nPath:${absolute}\r\nName:${fname}`);
         }
 
         const desc = await Bundel.fi.statAsync(absolute);
@@ -336,7 +360,9 @@ class Bundlew {
         server: ICwServer, ctx: IContext, str: string
     ): string | void {
 
-        str = server.encryption.decryptUri(str);
+        // The file list comes from the query string: accept only the authenticated
+        // format, so a client cannot forge or tamper with the list of files to read.
+        str = server.encryption.decryptUri(str, false);
 
         if (str.length === 0) {
             return ctx.next(404), void 0;

@@ -27,9 +27,25 @@ import { TextDecoder } from 'node:util';
 export interface ICryptoInfo {
     oldKey: string;
     md5?: string;
+    /** Legacy AES-128-CBC key. Used only to decrypt old ciphertexts. */
     key: Buffer | null;
+    /** Legacy AES-128-CBC IV. Used only to decrypt old ciphertexts. */
     iv: Buffer | null;
+    /**
+     * 32-byte AES-256-GCM key used for all new encryption.
+     * Derived from {@link oldKey} by {@link Encryption.updateCryptoKeyIV};
+     * derived lazily on first use when absent.
+     */
+    aeadKey?: Buffer | null;
 }
+
+/** Prefix that marks a ciphertext produced by the authenticated (v2) format. */
+const V2_PREFIX = 'v2.';
+const GCM_ALGORITHM = 'aes-256-gcm';
+const GCM_IV_LENGTH = 12;
+const GCM_TAG_LENGTH = 16;
+/** Fixed, public salt: the key must be reproducible from the passphrase across restarts. */
+const KDF_SALT = 'cwserver.aes-256-gcm.v2';
 
 /**
  * Computes the MD5 hash of a UTF-8 string.
@@ -49,6 +65,7 @@ export class CryptoInfo implements ICryptoInfo {
     public md5?: string = undefined;
     public key: Buffer | null = null;
     public iv: Buffer | null = null;
+    public aeadKey: Buffer | null = null;
 }
 
 export class Encryption {
@@ -90,17 +107,23 @@ export class Encryption {
     }
 
     /**
-     * Derives AES-128 key and IV material from a passphrase: the key is the MD5 digest bytes and the IV is
-     * the first 16 UTF-8 bytes of the passphrase, zero-padded.
+     * Derives all key material from a passphrase.
      *
-     * @param key Passphrase to derive the key and IV from.
-     * @returns Crypto info holding the original key, its MD5, the 16-byte key and the 16-byte IV.
+     * - `aeadKey`: 32-byte AES-256-GCM key derived with scrypt. Used for all new encryption.
+     * - `key` / `iv`: legacy AES-128-CBC material (MD5 digest bytes and the first 16 UTF-8 bytes of the
+     *   passphrase, zero-padded). Kept only so ciphertexts created by older versions can still be decrypted.
+     *
+     * scrypt is deliberately slow (tens of milliseconds); call this once at startup, not per request.
+     *
+     * @param key Passphrase to derive the key material from.
+     * @returns Crypto info holding the passphrase, its MD5, the legacy key/IV and the AES-256-GCM key.
      */
     public static updateCryptoKeyIV(key: string): ICryptoInfo {
         const res = new CryptoInfo();
 
         res.oldKey = key;
         res.md5 = this.toMd5(key);
+        res.aeadKey = this.deriveAeadKey(Buffer.from(key, 'utf8'));
 
         // MD5 hex digest produces a 16-byte AES-128 key.
         res.key = Buffer.from(res.md5, 'hex');
@@ -116,7 +139,50 @@ export class Encryption {
     }
 
     /**
-     * Validates the crypto info and extracts its key and IV. Throws an Error if either is missing or not a
+     * Derives a 32-byte AES-256-GCM key from secret material with scrypt.
+     *
+     * @param secret Passphrase bytes (or legacy key bytes when no passphrase is available).
+     * @returns The derived 32-byte key.
+     */
+    private static deriveAeadKey(secret: Buffer): Buffer {
+        return crypto.scryptSync(secret, KDF_SALT, 32);
+    }
+
+    /**
+     * Returns the AES-256-GCM key for the crypto info, deriving and caching it on first use when the info
+     * was not created by {@link updateCryptoKeyIV}. Throws if there is no secret to derive it from.
+     *
+     * @param inf Crypto info.
+     * @returns The 32-byte AES-256-GCM key.
+     */
+    private static getAeadKey(inf: ICryptoInfo): Buffer {
+        if (inf.aeadKey && Buffer.isBuffer(inf.aeadKey) && inf.aeadKey.length === 32) {
+            return inf.aeadKey;
+        }
+
+        let secret: Buffer;
+
+        if (typeof inf.oldKey === 'string' && inf.oldKey.length > 0) {
+            secret = Buffer.from(inf.oldKey, 'utf8');
+        } else if (inf.key && Buffer.isBuffer(inf.key) && inf.key.length === 16) {
+            secret = inf.key;
+        } else {
+            throw new Error('Invalid IV and key.');
+        }
+
+        const derived = this.deriveAeadKey(secret);
+
+        try {
+            inf.aeadKey = derived;
+        } catch {
+            // frozen/readonly crypto info: derive again next time
+        }
+
+        return derived;
+    }
+
+    /**
+     * Validates the crypto info and extracts its legacy key and IV. Throws an Error if either is missing or not a
      * 16-byte Buffer.
      *
      * @param inf Crypto info containing the key and IV.
@@ -142,40 +208,115 @@ export class Encryption {
     }
 
     /**
-     * Encrypts text with AES-128-CBC using the key and IV from the crypto info. Throws if the crypto info
-     * is invalid.
+     * Encrypts text with authenticated AES-256-GCM. Throws if the crypto info holds no usable secret.
+     *
+     * Every call uses a fresh random 12-byte IV, so encrypting the same text twice gives different output,
+     * and any modification of the ciphertext is detected on decryption.
+     *
+     * Output format: `v2.` followed by base64 of `iv (12 bytes) | auth tag (16 bytes) | ciphertext`.
      *
      * @param plainText Text to encrypt.
-     * @param inf Crypto info with the key and IV.
-     * @returns The ciphertext encoded as base64.
+     * @param inf Crypto info (see {@link updateCryptoKeyIV}).
+     * @returns The `v2.`-prefixed, base64 encoded ciphertext.
      */
     public static encrypt(
         plainText: string,
         inf: ICryptoInfo
     ): string {
-        const { key, iv } = this.getCryptoParams(inf);
+        const key = this.getAeadKey(inf);
+        const iv = crypto.randomBytes(GCM_IV_LENGTH);
 
-        const cipher = crypto.createCipheriv(
-            this.AES_ALGORITHM,
-            key,
-            iv
-        );
+        const cipher = crypto.createCipheriv(GCM_ALGORITHM, key, iv, {
+            authTagLength: GCM_TAG_LENGTH
+        });
 
-        return Buffer.concat([
+        const encrypted = Buffer.concat([
             cipher.update(plainText, 'utf8'),
             cipher.final()
+        ]);
+
+        return V2_PREFIX + Buffer.concat([
+            iv, cipher.getAuthTag(), encrypted
         ]).toString('base64');
     }
 
     /**
-     * Decrypts base64 AES-128-CBC ciphertext into UTF-8 text. Never throws: any failure (bad key, corrupt
-     * data, invalid UTF-8) yields an empty string.
+     * Decrypts ciphertext into UTF-8 text. Never throws: any failure (bad key, tampered or corrupt data,
+     * invalid UTF-8) yields an empty string.
      *
-     * @param encryptedText Base64 ciphertext.
-     * @param inf Crypto info with the key and IV.
+     * `v2.` ciphertexts are decrypted with authenticated AES-256-GCM. Anything else is treated as the
+     * legacy AES-128-CBC format, which is NOT authenticated; pass `allowLegacy = false` wherever the
+     * ciphertext comes from an untrusted client (cookies, URLs) so forged legacy values are rejected.
+     *
+     * @param encryptedText Ciphertext produced by {@link encrypt} (or a legacy base64 ciphertext).
+     * @param inf Crypto info (see {@link updateCryptoKeyIV}).
+     * @param allowLegacy Whether to accept the unauthenticated legacy format. Default `true`.
      * @returns The decrypted text, or an empty string on failure.
      */
     public static decrypt(
+        encryptedText: string,
+        inf: ICryptoInfo,
+        allowLegacy: boolean = true
+    ): string {
+        if (typeof encryptedText !== 'string' || encryptedText.length === 0) {
+            return '';
+        }
+
+        if (encryptedText.startsWith(V2_PREFIX)) {
+            return this.decryptV2(encryptedText.slice(V2_PREFIX.length), inf);
+        }
+
+        if (!allowLegacy) {
+            return '';
+        }
+
+        return this.decryptLegacy(encryptedText, inf);
+    }
+
+    /**
+     * Decrypts and authenticates a v2 (AES-256-GCM) payload.
+     *
+     * @param payload Base64 of `iv | tag | ciphertext` (without the `v2.` prefix).
+     * @param inf Crypto info.
+     * @returns The decrypted text, or an empty string on failure.
+     */
+    private static decryptV2(payload: string, inf: ICryptoInfo): string {
+        try {
+            const key = this.getAeadKey(inf);
+            const data = Buffer.from(payload, 'base64');
+
+            if (data.length < GCM_IV_LENGTH + GCM_TAG_LENGTH) {
+                return '';
+            }
+
+            const iv = data.subarray(0, GCM_IV_LENGTH);
+            const tag = data.subarray(GCM_IV_LENGTH, GCM_IV_LENGTH + GCM_TAG_LENGTH);
+            const encrypted = data.subarray(GCM_IV_LENGTH + GCM_TAG_LENGTH);
+
+            const decipher = crypto.createDecipheriv(GCM_ALGORITHM, key, iv, {
+                authTagLength: GCM_TAG_LENGTH
+            });
+            decipher.setAuthTag(tag);
+
+            const decrypted = Buffer.concat([
+                decipher.update(encrypted),
+                decipher.final()
+            ]);
+
+            return this.UTF8_DECODER.decode(decrypted);
+        } catch {
+            return '';
+        }
+    }
+
+    /**
+     * Decrypts a legacy base64 AES-128-CBC ciphertext (no integrity protection).
+     *
+     * @param encryptedText Base64 ciphertext.
+     * @param inf Crypto info with the legacy key and IV.
+     * @returns The decrypted text, or an empty string on failure.
+     */
+    private static decryptLegacy(
         encryptedText: string,
         inf: ICryptoInfo
     ): string {
@@ -219,14 +360,17 @@ export class Encryption {
      * Decrypts hex-encoded ciphertext produced by encryptToHex.
      *
      * @param encryptedText Hex-encoded ciphertext.
-     * @param inf Crypto info with the key and IV.
+     * @param inf Crypto info (see {@link updateCryptoKeyIV}).
+     * @param allowLegacy Whether to accept the unauthenticated legacy format (see {@link decrypt}). Default `true`.
      * @returns The decrypted text, or an empty string on failure.
      */
     public static decryptFromHex(
         encryptedText: string,
-        inf: ICryptoInfo
+        inf: ICryptoInfo,
+        allowLegacy: boolean = true
     ): string {
-        return this.decrypt(this.hexToUtf8(encryptedText), inf);
+        if (typeof encryptedText !== 'string') return '';
+        return this.decrypt(this.hexToUtf8(encryptedText), inf, allowLegacy);
     }
 
     /**
@@ -244,16 +388,26 @@ export class Encryption {
     }
 
     /**
-     * Decodes URI-encoded ciphertext and decrypts it. decodeURIComponent may throw on malformed input.
+     * Decodes URI-encoded ciphertext and decrypts it.
      *
      * @param encryptedText URI-encoded ciphertext.
-     * @param inf Crypto info with the key and IV.
-     * @returns The decrypted text, or an empty string if decryption fails.
+     * @param inf Crypto info (see {@link updateCryptoKeyIV}).
+     * @param allowLegacy Whether to accept the unauthenticated legacy format (see {@link decrypt}). Default `true`.
+     * @returns The decrypted text, or an empty string if decoding or decryption fails.
      */
     public static decryptUri(
         encryptedText: string,
-        inf: ICryptoInfo
+        inf: ICryptoInfo,
+        allowLegacy: boolean = true
     ): string {
-        return this.decrypt(decodeURIComponent(encryptedText), inf);
+        let decoded: string;
+
+        try {
+            decoded = decodeURIComponent(encryptedText);
+        } catch {
+            return '';
+        }
+
+        return this.decrypt(decoded, inf, allowLegacy);
     }
 }

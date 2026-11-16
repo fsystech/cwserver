@@ -13,11 +13,17 @@ import { type ISession } from "./session";
 export type AppHandler = (ctx: IContext, requestParam?: IRequestParam) => Promise<void>;
 export interface IServerEncryption {
     encrypt(plainText: string): string;
-    decrypt(encryptedText: string): string;
+    /**
+     * @param allowLegacy Accept the unauthenticated legacy (AES-128-CBC) format. Pass `false` for any value
+     * that comes from a client (cookies, query strings). Default `true`.
+     */
+    decrypt(encryptedText: string, allowLegacy?: boolean): string;
     encryptToHex(plainText: string): string;
-    decryptFromHex(encryptedText: string): string;
+    /** @param allowLegacy See {@link IServerEncryption.decrypt}. */
+    decryptFromHex(encryptedText: string, allowLegacy?: boolean): string;
     encryptUri(plainText: string): string;
-    decryptUri(encryptedText: string): string;
+    /** @param allowLegacy See {@link IServerEncryption.decrypt}. */
+    decryptUri(encryptedText: string, allowLegacy?: boolean): string;
 }
 export interface IDatabaseConfig {
     module: string;
@@ -326,7 +332,7 @@ export declare class ServerEncryption implements IServerEncryption {
      * @param encryptedText Encrypted text to decrypt.
      * @returns The decrypted plain text.
      */
-    decrypt(encryptedText: string): string;
+    decrypt(encryptedText: string, allowLegacy?: boolean): string;
     /**
      * Encrypts plain text and returns the result hex encoded.
      *
@@ -340,7 +346,7 @@ export declare class ServerEncryption implements IServerEncryption {
      * @param encryptedText Hex encoded encrypted text.
      * @returns The decrypted plain text.
      */
-    decryptFromHex(encryptedText: string): string;
+    decryptFromHex(encryptedText: string, allowLegacy?: boolean): string;
     /**
      * Encrypts plain text into a URI-safe encrypted string.
      *
@@ -354,7 +360,7 @@ export declare class ServerEncryption implements IServerEncryption {
      * @param encryptedText URI-safe encrypted text.
      * @returns The decrypted plain text.
      */
-    decryptUri(encryptedText: string): string;
+    decryptUri(encryptedText: string, allowLegacy?: boolean): string;
 }
 export declare class ServerConfig implements IServerConfig {
     [key: string]: any;

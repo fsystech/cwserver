@@ -15,6 +15,8 @@ export type ILayerInfo<T> = {
     routeMatcher?: IRouteMatcher;
     method?: "GET" | "POST" | "ANY";
     pathArray?: string[];
+    /** Indexes of `:param` segments in `pathArray`; computed once on first match. */
+    paramIndexes?: number[];
 };
 export type IRouteInfo<T> = {
     layer: ILayerInfo<T>;

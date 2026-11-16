@@ -76,6 +76,30 @@ const destroy_1 = __importDefault(require("destroy"));
 const app_static_1 = require("./app-static");
 const app_util_1 = require("./app-util");
 const fsw = __importStar(require("./fsw"));
+/**
+ * Turns a client-supplied upload file name into a safe single path segment.
+ *
+ * The name is attacker controlled: it may contain `../`, `..\`, absolute paths, drive letters,
+ * control characters or characters that are invalid on Windows. Only the final name component is
+ * kept and unsafe characters are replaced, so the result can never escape the target directory.
+ *
+ * @param fileName Original file name from the multipart header.
+ * @returns A safe file name (never empty, at most 200 characters).
+ */
+function _safeFileName(fileName) {
+    // Treat both separators as separators regardless of platform, then keep the last segment.
+    const base = (0, app_static_1.toString)(fileName).split(/[\\/]/).pop() || '';
+    const cleaned = base
+        // control characters and characters invalid on Windows
+        .replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '_')
+        // trailing dots/spaces are silently stripped by Windows
+        .replace(/[. ]+$/, '')
+        .slice(-200);
+    if (cleaned.length === 0 || cleaned === '.' || cleaned === '..') {
+        return 'file';
+    }
+    return cleaned;
+}
 const data_parser_1 = require("./data-parser");
 const incomingContentType = {
     APP_JSON: "application/json",
@@ -245,7 +269,7 @@ class BodyParser {
         if (!fsw.mkdirSync(outdir))
             throw new Error(`Invalid outdir dir ${outdir}`);
         return this._parser.files.forEach(pf => {
-            return pf.saveAsSync(_path.resolve(`${outdir}/${app_util_1.Util.UUID()}_${pf.getFileName()}`));
+            return pf.saveAsSync(_path.resolve(outdir, `${app_util_1.Util.UUID()}_${_safeFileName(pf.getFileName())}`));
         });
     }
     /**
@@ -260,7 +284,7 @@ class BodyParser {
         return __awaiter(this, void 0, void 0, function* () {
             this.validate(true);
             yield fsw.mkdirAsyncx(outdir);
-            yield Promise.all(this._parser.files.map(pf => pf.saveAsAsync(_path.resolve(`${outdir}/${app_util_1.Util.UUID()}_${pf.getFileName()}`))));
+            yield Promise.all(this._parser.files.map(pf => pf.saveAsAsync(_path.resolve(outdir, `${app_util_1.Util.UUID()}_${_safeFileName(pf.getFileName())}`))));
         });
     }
     /**

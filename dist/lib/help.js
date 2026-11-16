@@ -26,6 +26,10 @@ exports.injectPrototype = injectPrototype;
 // 4:03 PM 2/7/2026
 // by rajib chy
 const node_url_1 = require("node:url");
+/** Characters stripped from request paths by {@link escapePath}. */
+const UNSAFE_PATH_CHARS_RE = /[%=<>&]/g;
+/** Matches an absolute (`scheme://`) or protocol-relative (`//`) URL. */
+const SCHEME_SLASHES_RE = /^(?:[a-z][a-z\d+.-]*:)?\/\//i;
 /**
  * Parses an HTTP `Cookie` header into a dictionary of cookie names and values.
  *
@@ -74,13 +78,8 @@ function getCook(cooks) {
 function escapePath(unsafe) {
     if (!unsafe)
         return "";
-    return unsafe
-        .replace(/%/gi, "")
-        .replace(/=/gi, "")
-        .replace(/</gi, "")
-        .replace(/>/gi, "")
-        .replace(/&/gi, "")
-        .trim();
+    // Single pass instead of one replace() per character.
+    return unsafe.replace(UNSAFE_PATH_CHARS_RE, "").trim();
 }
 /**
  * Parse a URL using the WHATWG URL API.
@@ -99,7 +98,8 @@ function parseUrl(urlStr) {
         });
     }
     try {
-        const isRelative = !/^(?:[a-z][a-z\d+.-]*:)?\/\//i.test(urlStr);
+        const hasSlashes = SCHEME_SLASHES_RE.test(urlStr);
+        const isRelative = !hasSlashes;
         const parsed = new node_url_1.URL(urlStr, "http://localhost");
         const query = Object.create(null);
         for (const [key, value] of parsed.searchParams) {
@@ -131,7 +131,7 @@ function parseUrl(urlStr) {
             pathname,
             protocol: isRelative ? null : parsed.protocol || null,
             search,
-            slashes: /^(?:[a-z][a-z\d+.-]*:)?\/\//i.test(urlStr),
+            slashes: hasSlashes,
             query
         };
     }

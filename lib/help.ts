@@ -23,6 +23,12 @@
 
 import { URL, UrlWithParsedQuery } from 'node:url';
 
+/** Characters stripped from request paths by {@link escapePath}. */
+const UNSAFE_PATH_CHARS_RE = /[%=<>&]/g;
+
+/** Matches an absolute (`scheme://`) or protocol-relative (`//`) URL. */
+const SCHEME_SLASHES_RE = /^(?:[a-z][a-z\d+.-]*:)?\/\//i;
+
 /**
  * Parses an HTTP `Cookie` header into a dictionary of cookie names and values.
  *
@@ -76,14 +82,8 @@ function getCook(cooks: string[]): Record<string, string> {
  */
 export function escapePath(unsafe?: string | null): string {
     if (!unsafe) return "";
-    return unsafe
-        .replace(/%/gi, "")
-        .replace(/=/gi, "")
-        .replace(/</gi, "")
-        .replace(/>/gi, "")
-        .replace(/&/gi, "")
-        .trim()
-        ;
+    // Single pass instead of one replace() per character.
+    return unsafe.replace(UNSAFE_PATH_CHARS_RE, "").trim();
 }
 
 /**
@@ -106,7 +106,8 @@ export function parseUrl(urlStr?: string): UrlWithParsedQuery {
 
     try {
 
-        const isRelative = !/^(?:[a-z][a-z\d+.-]*:)?\/\//i.test(urlStr);
+        const hasSlashes = SCHEME_SLASHES_RE.test(urlStr);
+        const isRelative = !hasSlashes;
 
         const parsed = new URL(urlStr, "http://localhost");
 
@@ -150,7 +151,7 @@ export function parseUrl(urlStr?: string): UrlWithParsedQuery {
             protocol: isRelative ? null : parsed.protocol || null,
 
             search,
-            slashes: /^(?:[a-z][a-z\d+.-]*:)?\/\//i.test(urlStr),
+            slashes: hasSlashes,
 
             query
         };

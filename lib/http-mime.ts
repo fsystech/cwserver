@@ -95,13 +95,33 @@ class MimeHandler {
      * @param ctx Request context providing the server config, request path and extension.
      * @returns Absolute path of the .cache file.
      */
+    /**
+     * Memoized cache-file paths. Computing one costs an MD5 plus two path operations and the result
+     * only depends on (tempPath, path, extension), so it is remembered. Bounded: cleared when full.
+     */
+    private static _cachePathMemo: Map<string, string> = new Map();
+    private static readonly CACHE_PATH_MEMO_MAX = 4096;
+
     private static getCachePath(ctx: IContext): string {
+        const tempPath = ctx.server.config.staticFile.tempPath;
+        const memoKey = `${tempPath}\0${ctx.path}\0${ctx.extension}`;
+
+        let cachePath = this._cachePathMemo.get(memoKey);
+        if (cachePath !== undefined) return cachePath;
 
         const path = _path.join(
-            ctx.server.config.staticFile.tempPath, Encryption.toMd5(ctx.path)
+            tempPath, Encryption.toMd5(ctx.path)
         );
 
-        return _path.resolve(`${path}.${ctx.extension}.cache`);
+        cachePath = _path.resolve(`${path}.${ctx.extension}.cache`);
+
+        if (this._cachePathMemo.size >= this.CACHE_PATH_MEMO_MAX) {
+            this._cachePathMemo.clear();
+        }
+
+        this._cachePathMemo.set(memoKey, cachePath);
+
+        return cachePath;
     }
 
     /**

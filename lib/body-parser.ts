@@ -31,6 +31,34 @@ import type { IRequest } from './request';
 import { toNumber, toString, type IDispose, type ErrorHandler } from './app-static';
 import { Util } from './app-util';
 import * as fsw from './fsw';
+
+/**
+ * Turns a client-supplied upload file name into a safe single path segment.
+ *
+ * The name is attacker controlled: it may contain `../`, `..\`, absolute paths, drive letters,
+ * control characters or characters that are invalid on Windows. Only the final name component is
+ * kept and unsafe characters are replaced, so the result can never escape the target directory.
+ *
+ * @param fileName Original file name from the multipart header.
+ * @returns A safe file name (never empty, at most 200 characters).
+ */
+function _safeFileName(fileName: string): string {
+    // Treat both separators as separators regardless of platform, then keep the last segment.
+    const base = toString(fileName).split(/[\\/]/).pop() || '';
+
+    const cleaned = base
+        // control characters and characters invalid on Windows
+        .replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '_')
+        // trailing dots/spaces are silently stripped by Windows
+        .replace(/[. ]+$/, '')
+        .slice(-200);
+
+    if (cleaned.length === 0 || cleaned === '.' || cleaned === '..') {
+        return 'file';
+    }
+
+    return cleaned;
+}
 import { type IPostedFileInfo } from './posted-file-info';
 import { DataParser, type IDataParser } from './data-parser';
 
@@ -278,7 +306,7 @@ class BodyParser implements IBodyParser {
             throw new Error(`Invalid outdir dir ${outdir}`);
 
         return this._parser.files.forEach(pf => {
-            return pf.saveAsSync(_path.resolve(`${outdir}/${Util.UUID()}_${pf.getFileName()}`));
+            return pf.saveAsSync(_path.resolve(outdir, `${Util.UUID()}_${_safeFileName(pf.getFileName())}`));
         });
     }
 
@@ -296,7 +324,7 @@ class BodyParser implements IBodyParser {
         await fsw.mkdirAsyncx(outdir);
 
         await Promise.all(this._parser.files.map(
-            pf => pf.saveAsAsync(_path.resolve(`${outdir}/${Util.UUID()}_${pf.getFileName()}`))
+            pf => pf.saveAsAsync(_path.resolve(outdir, `${Util.UUID()}_${_safeFileName(pf.getFileName())}`))
         ));
     }
 

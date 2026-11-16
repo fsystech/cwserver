@@ -37,6 +37,8 @@ export type ILayerInfo<T> = {
     routeMatcher?: IRouteMatcher;
     method?: "GET" | "POST" | "ANY";
     pathArray?: string[];
+    /** Indexes of `:param` segments in `pathArray`; computed once on first match. */
+    paramIndexes?: number[];
 };
 
 export type IRouteInfo<T> = {
@@ -272,13 +274,14 @@ export function getRouteInfo<T>(
         const layerParts = layer.pathArray ?? [];
         const requestParam: IRequestParam = { query: {}, match: [] };
 
-        // Precompute param indexes once (avoid findIndex inside loop)
-        let paramIndexes: number[] | null = null;
-        if (layerParts.length > 0) {
+        // Param indexes depend only on the route, so compute them once and cache them on the layer.
+        let paramIndexes = layer.paramIndexes;
+        if (paramIndexes === undefined) {
             paramIndexes = [];
             for (let p = 0; p < layerParts.length; p++) {
                 if (layerParts[p].indexOf(":") === 0) paramIndexes.push(p);
             }
+            if (layer.pathArray) layer.paramIndexes = paramIndexes;
         }
 
         let paramPtr = 0;
@@ -293,7 +296,7 @@ export function getRouteInfo<T>(
                 continue;
             }
 
-            const idx = paramIndexes && paramPtr < paramIndexes.length
+            const idx = paramPtr < paramIndexes.length
                 ? paramIndexes[paramPtr++]
                 : -1;
 

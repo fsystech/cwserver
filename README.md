@@ -31,6 +31,7 @@ Socket.IO integration, and a project scaffolder — with only two runtime depend
 - [WebSocket (Socket.IO)](#websocket-socketio)
 - [Low-level `App()`](#low-level-app)
 - [Configuration (`app.config.json`)](#configuration-appconfigjson)
+- [Security](#security)
 - [Async API and deprecated callbacks](#async-api-and-deprecated-callbacks)
 - [Performance notes](#performance-notes)
 - [Public API](#public-api)
@@ -49,16 +50,16 @@ Socket.IO integration, and a project scaffolder — with only two runtime depend
 | --- | --- |
 | **Routing** | `get` / `post` / `any` controllers, named params (`/user/:id`), trailing wildcards (`/assets/*`), duplicate-route detection |
 | **Views** | Modular route registration with `registerView()` — split your app into as many view modules as you like |
-| **Sessions** | Encrypted cookie sessions, role checks, and IP-part binding to help prevent session hijacking |
+| **Sessions** | Authenticated (AES-256-GCM) cookie sessions, role checks, and IP-part binding to help prevent session hijacking |
 | **Body parser** | `application/json`, `x-www-form-urlencoded`, `text/plain` and `multipart/form-data` (streaming, with file save/skip/read helpers and a max-buffer limit) |
 | **Template engine** | `{% … %}` script blocks, `{= expr =}` output, `#extends` / `#attach` layouts, placeholders, optional in-memory or file caching |
 | **Static files** | MIME table, `ETag` / `If-None-Match` / `If-Modified-Since` (304), `Range` streaming, per-extension no-cache list |
 | **Compression** | `gzip` and brotli (`br`) for JSON, templates, static files and bundles |
-| **Bundler** | Combine many JS/CSS files into one cached response with an encrypted file list in the URL |
+| **Bundler** | Combine many JS/CSS files into one cached response with an encrypted, tamper-proof file list in the URL |
 | **Virtual directories** | Mount any folder on disk under a URL prefix |
-| **Hidden directories** | Block `/lib/`, `/config/`, … from being served |
+| **Hidden directories** | Block `/lib/`, `/config/`, … from being served (case-insensitive) |
 | **Socket.IO** | Session-aware socket server with owners, groups and lookup by login, hash, role or token |
-| **Security helpers** | AES encryption helpers, MD5, URI-safe encryption, default protection headers, HTML escaping |
+| **Security helpers** | Authenticated AES-256-GCM encryption, MD5, URI-safe encryption, default protection headers, HTML escaping, proxy-aware client IP — see [Security](#security) |
 | **Logging** | Buffered file logger with colored console output |
 | **Config validation** | `app.config.json` is validated against the bundled [`schema.json`](schema.json) |
 | **Scaffolding** | `createProjectTemplate()` generates a ready-to-run project |
@@ -271,6 +272,11 @@ Every handler receives an `IContext` — one instance per request.
 `path`, `query`, `cookies`, `ip`, `id`, `session`, `isMobile`, `isLocal`, `get(header)`,
 `acceptEncoding()`, `setSocketNoDelay()`.
 
+- `req.ip` — the client address. `X-Real-IP` / `X-Forwarded-For` are used **only** when the
+  connection comes from a trusted proxy (see [Client IP and reverse proxies](#client-ip-and-reverse-proxies)).
+- `req.isLocal` — `true` only when both the socket peer and `req.ip` are loopback addresses, so it
+  cannot be faked with headers and is not `true` for visitors forwarded by a proxy on the same host.
+
 ### `ctx.res` (`IResponse extends ServerResponse`)
 
 | Method | Purpose |
@@ -330,12 +336,18 @@ controller.post('/upload', async (ctx) => {
 
 Posted files (`IPostedFileInfo`) expose `getFileName()`, `read()` / `readSync()`, `saveAsSync(path)`, `changePath(path)` and `dispose()`.
 
+> **Security:** `parser.saveAs*(dir)` reduces the client-supplied file name to a single safe segment
+> (no `../`, `\`, drive letters or control characters) and prefixes it with a UUID, so uploads always
+> land inside `dir`. `file.getFileName()` returns the **raw** name sent by the client — never use it
+> directly in a path; if you call `file.saveAsSync(path)` yourself, build `path` from your own name.
+
 ---
 
 ## Sessions
 
-Sessions are encrypted cookies. Configure them under `"session"` in the config
-(`cookie`, `key`, `maxAge`, `isSecure`).
+Sessions are encrypted cookies, sealed with authenticated AES-256-GCM: a client can neither read
+nor modify them, and a tampered cookie is treated as "no session". Configure them under `"session"`
+in the config (`cookie`, `key`, `maxAge`, `isSecure`).
 
 The session is **not** attached to requests automatically — register one `prerequisites`
 handler that parses the cookie (this is exactly what the test views do):
@@ -367,7 +379,9 @@ controller
 ```
 
 `SessionSecurity` records the first three octets of the client IP in the session and invalidates
-the session if it changes (`SessionSecurity.isValidSession(req)`). You can plug in custom
+the session if it changes (`SessionSecurity.isValidSession(req)`). Behind a reverse proxy, make sure
+the proxy is trusted (see [Client IP and reverse proxies](#client-ip-and-reverse-proxies)) — otherwise
+every session is bound to the proxy's address. You can plug in custom
 persistence through `server.onClearSession(ctx)`.
 
 ---
@@ -408,7 +422,9 @@ is recorded and answered with `500`.
 
 Combine many static files into a single request. Enable it with the `bundler` config block
 (default route `/app/api/bundle/`). Build the URL from a template (or anywhere) with
-`server.createBundle()`, which encrypts the file list so clients cannot request arbitrary files:
+`server.createBundle()`, which encrypts **and authenticates** the file list so clients cannot request
+arbitrary files. As a second line of defense, every bundled file must also resolve inside the
+application root (or the matching virtual directory); anything else is rejected:
 
 ```html
 <script src="/app/api/bundle/?g={= ctx.server.createBundle(`
@@ -590,7 +606,99 @@ Use the `APP_CONFIG_NAME` environment variable to load a different file name.
 | `errorPage` | Map of status code → custom error page |
 
 Environment variables: `APP_CONFIG_NAME`, `IISNODE_VERSION` / `PORT`, `APP_POOL_ID`,
-`DEFAULT_CONTENT_COMPRESSION` (`gzip` by default).
+`DEFAULT_CONTENT_COMPRESSION` (`gzip` by default), `CW_TRUST_PROXY` (`auto` by default — see
+[Client IP and reverse proxies](#client-ip-and-reverse-proxies)).
+
+---
+
+## Security
+
+### What the framework does for you
+
+| Protection | Details |
+| --- | --- |
+| **Authenticated encryption** | `Encryption.encrypt` / `server.encryption.*` use AES-256-GCM with a random IV per call and a key derived from your passphrase with scrypt. Ciphertexts start with `v2.`; any modification is detected and decryption returns `""`. |
+| **Tamper-proof sessions** | Session cookies accept only the authenticated format. |
+| **Tamper-proof bundle URLs** | The bundler accepts only the authenticated format and never reads files outside the app root / virtual directory. |
+| **Safe uploads** | `parser.saveAs*()` sanitizes client file names, so uploads cannot escape the target directory. |
+| **Hidden directories** | `hiddenDirectory` prefixes are matched case-insensitively (Windows/macOS file systems are case-insensitive). |
+| **Path sanitizing** | `%`, `=`, `<`, `>`, `&` are stripped from request paths before routing, and `$root` / `$public` cannot be requested directly. |
+| **Spoof-resistant client IP** | Forwarding headers are honoured only from trusted proxies; `req.isLocal` checks the real socket. |
+| **Protection headers (opt-in)** | `server.setDefaultProtectionHeader(res)` sets `x-content-type-options`, `x-frame-options`, `referrer-policy`, `permissions-policy`, `cross-origin-*`, `frame-ancestors` CSP, and HSTS when `session.isSecure` is on. Customize the list with `defaultHeaders.addHeader()` / `deleteHeader()`. |
+
+### Client IP and reverse proxies
+
+`req.ip` / `getClientIp(req)` read `X-Real-IP` (then `X-Forwarded-For`) **only** when the directly
+connected peer is a trusted proxy. `X-Forwarded-For` is read right to left, skipping trusted hops, so a
+client cannot inject a fake address at the start of the list.
+
+| `CW_TRUST_PROXY` | Proxy headers are trusted when the peer is… | Use when |
+| --- | --- | --- |
+| *(unset)* / `auto` | loopback, private (10/8, 172.16/12, 192.168/16, fc00::/7), link-local, or a pipe / unix socket (iisnode) | nginx / IIS on the same host or in the same private network (default) |
+| `true` | anyone | the server is reachable **only** through your proxy and the proxy has a public address |
+| `false` | nobody — always the socket address | the server is exposed directly to the internet |
+
+You can also set it in code: `setTrustProxy(true | false | 'auto')`.
+Use `getPeerIp(req)` when you need the address that actually opened the connection.
+
+Your proxy must **set or overwrite** the header, otherwise a client can pass its own value through:
+
+```nginx
+proxy_set_header X-Real-IP       $remote_addr;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+```
+
+### Upgrading: encryption format change
+
+This release replaces the old AES-128-CBC format (no integrity check, fixed IV derived from the key)
+with AES-256-GCM.
+
+- **Users are signed out once.** Existing session cookies use the old format and are no longer accepted.
+- **Bundle URLs regenerate automatically** (they are created at render time). Hard-coded `?g=` links
+  copied from an older version stop working; regenerate them with `server.createBundle()`.
+- **Your own stored data stays readable.** `Encryption.decrypt*` and `server.encryption.decrypt*` still
+  read the old format by default. Pass `allowLegacy = false` for any ciphertext that comes from a
+  client, and re-encrypt stored values to move them to the new format:
+
+```js
+const plain = server.encryption.decrypt(oldValue);                        // reads old or new format
+const sealed = server.encryption.encrypt(plain);                          // always new format ("v2.…")
+const fromClient = server.encryption.decryptUri(req.query.token, false);  // new format only
+```
+
+### Recommended practices
+
+1. **Use long, random keys.** `encryptionKey` and `session.key` should be different, at least 32 random
+   characters, and kept out of source control — e.g.
+   `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.
+2. **Serve over HTTPS** and set `"session": { "isSecure": true }` (marks the session cookie `Secure`
+   and enables HSTS in the protection headers).
+3. **Send the protection headers on every response** — they are not added automatically:
+
+   ```js
+   app.prerequisites((req, res, next) => {
+       server.setDefaultProtectionHeader(res);
+       next();
+   });
+   ```
+4. **Run in production mode:** `"isDebug": false`. Debug mode logs every request.
+5. **Keep `hiddenDirectory` complete:** at least `/lib/`, `/config/`, `/template/`, `/web/` and any folder
+   holding server code, configs, logs or uploads. Better still, keep such folders outside the public site root.
+6. **Configure proxy trust** to match your deployment (above). Do not use `req.ip` or `req.isLocal` as
+   the only check for anything sensitive.
+7. **Validate and authorize every request.** Check `ctx.session.isAuthenticated` / `isInRole()` in each
+   protected route, validate bodies (`schemaValidate`) and limit upload size with `setMaxBuffLength()`.
+8. **Never build file paths from user input.** Do not use `file.getFileName()`, query values or route
+   params in paths without reducing them to a safe name first.
+9. **Escape output.** Never write raw user input into HTML; escape it in templates.
+10. **Do not redirect to user-supplied URLs** with `ctx.redirect()` unless they are on an allow-list.
+11. **Keep dependencies updated** (`npm audit`) and run the server as an unprivileged user.
+
+### Reporting a vulnerability
+
+Please report security issues privately via
+[GitHub security advisories](https://github.com/fsystech/cwserver/security/advisories/new)
+rather than in public issues.
 
 ---
 
@@ -631,7 +739,11 @@ What changed:
 - **Templates are compiled once.** A cached script template used to be recompiled in a new `vm` context on every request; the compiled function is now kept in memory (`useFullOptimization`) and reused. In `template.cacheType = "FILE"` mode with `useFullOptimization: false` the `.cach` file is now actually picked up instead of being rewritten on every request.
 - **Small static files are served from memory** when `useFullOptimization` is on (≤ 512 KiB each, at most 512 files), like the gzip cache already was.
 - **On-the-fly compression is cheaper.** Per-request gzip streams use the default level instead of level 9, and dynamic brotli uses quality 4 instead of 11 (override with `DEFAULT_BROTLI_QUALITY`, 0-11). Pre-compressed cache files are still written with maximum compression.
-- **`Util.UUID()`** (one per request) uses `crypto.randomUUID()`.
+- **Request ids are cheap.** `Util.guid()` (called once per request for `req.id`) and `Util.UUID()` use `crypto.randomUUID()` (~11× faster than the old regex/`Math.random` builder).
+- **Client IP resolution is ~2.5-9× faster.** `parseIp` has a fast path for `::ffff:a.b.c.d` (what Node reports for every IPv4 client on a dual-stack listener) and caches IPv6 canonicalization (bounded).
+- **Request path sanitizing** (`escapePath`) is a single regex pass instead of five (~4× faster).
+- **Routing:** `:param` positions are computed once per route instead of on every matched request.
+- **Static files:** the gzip cache-file path (MD5 + path resolution) is memoized (bounded).
 - **The "file not found" stat cache is bounded** (1 024 entries); random 404 URLs can no longer grow it forever.
 - **Fix:** compressed JSON responses keep the status code you set (`res.status(404).json(data, 'gzip')` used to be sent as `200`).
 
@@ -657,6 +769,8 @@ Everything below is exported from the package root (`require('cwserver')` / `imp
 | `fsw` | namespace | Async/sync file-system helpers (`mkdirSync`, `copyDirSync`, `readJsonSync`, …) |
 | `Logger`, `ShadowLogger`, `ConsoleColor`, `LogTime` | class | Logging |
 | `parseCookie`, `getMimeType`, `setMimeType`, `defaultHeaders` | function / const | Helpers |
+| `getClientIp`, `getPeerIp`, `parseIp` | function | Client IP (proxy-aware), raw socket peer IP, IP normalization |
+| `setTrustProxy`, `getTrustProxy` | function | Proxy trust policy (overrides `CW_TRUST_PROXY`) |
 | `readAppVersion`, `appVersion` | function / const | Package version |
 | `IContext`, `IRequest`, `IResponse`, `IApplication`, `IController`, `ICwServer`, `ISession`, `IBodyParser`, `IPostedFileInfo`, … | types | TypeScript types |
 

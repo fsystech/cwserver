@@ -188,8 +188,8 @@ class ServerEncryption {
      * @param encryptedText Encrypted text to decrypt.
      * @returns The decrypted plain text.
      */
-    decrypt(encryptedText) {
-        return encryption_1.Encryption.decrypt(encryptedText, this.cryptoInfo);
+    decrypt(encryptedText, allowLegacy = true) {
+        return encryption_1.Encryption.decrypt(encryptedText, this.cryptoInfo, allowLegacy);
     }
     /**
      * Encrypts plain text and returns the result hex encoded.
@@ -206,8 +206,8 @@ class ServerEncryption {
      * @param encryptedText Hex encoded encrypted text.
      * @returns The decrypted plain text.
      */
-    decryptFromHex(encryptedText) {
-        return encryption_1.Encryption.decryptFromHex(encryptedText, this.cryptoInfo);
+    decryptFromHex(encryptedText, allowLegacy = true) {
+        return encryption_1.Encryption.decryptFromHex(encryptedText, this.cryptoInfo, allowLegacy);
     }
     /**
      * Encrypts plain text into a URI-safe encrypted string.
@@ -224,8 +224,8 @@ class ServerEncryption {
      * @param encryptedText URI-safe encrypted text.
      * @returns The decrypted plain text.
      */
-    decryptUri(encryptedText) {
-        return encryption_1.Encryption.decryptUri(encryptedText, this.cryptoInfo);
+    decryptUri(encryptedText, allowLegacy = true) {
+        return encryption_1.Encryption.decryptUri(encryptedText, this.cryptoInfo, allowLegacy);
     }
 }
 exports.ServerEncryption = ServerEncryption;
@@ -759,7 +759,9 @@ class CwServer {
         const value = cookies[this._config.session.cookie];
         if (!value)
             return session;
-        const str = encryption_1.Encryption.decryptFromHex(value, this._config.session.key);
+        // Session cookies are client-controlled: accept only the authenticated format,
+        // so tampered or forged legacy (unauthenticated) cookies are rejected.
+        const str = encryption_1.Encryption.decryptFromHex(value, this._config.session.key, false);
         if (!str) {
             return session;
         }
@@ -1186,7 +1188,10 @@ function initilizeServer(appRoot, wwwName) {
                 const context = _process.createContext(req, res, next);
                 const reqPath = req.path;
                 if (hasHiddenDirectory) {
-                    const isHidden = _server.config.hiddenDirectory.some(dir => reqPath.startsWith(dir));
+                    // Case-insensitive: on Windows/macOS file systems "/Secret/x" and "/secret/x"
+                    // are the same file, so a case-sensitive check could be bypassed.
+                    const lowerPath = reqPath.toLowerCase();
+                    const isHidden = _server.config.hiddenDirectory.some(dir => lowerPath.startsWith(dir.toLowerCase()));
                     if (isHidden) {
                         _server.log.write(`Trying to access Hidden directory. Remote Address ${req.ip} Send 404 ${req.path}`);
                         return _server.transferRequest(context, 404);
