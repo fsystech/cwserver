@@ -494,6 +494,16 @@ class CwServer {
         this._log = new logger_1.ShadowLogger();
     }
     /**
+     * Enables or disables the inclusion of application identification
+     * headers in HTTP responses.
+     *
+     * @param ok Whether to include application identification headers.
+     * Pass `true` to enable or `false` to disable.
+     */
+    setSendAppInformation(ok) {
+        void ok;
+    }
+    /**
      * Creates the context object made available to view templates; the base implementation returns an
      * empty object.
      *
@@ -1074,6 +1084,7 @@ function initilizeServer(appRoot, wwwName) {
             _server.on = (ev, handler) => {
                 _app.on(ev, handler);
             };
+            _server.setSendAppInformation = (ok) => _app.setSendAppInformation(ok);
             if (_server.config.isDebug) {
                 _app.on("request-begain", (req) => {
                     _server.log.success(`${req.method} ${req.path}`);

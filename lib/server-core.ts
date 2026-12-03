@@ -61,6 +61,15 @@ export interface IApplication {
     clearHandler(): void;
 
     /**
+     * Enables or disables the inclusion of application identification
+     * headers in HTTP responses.
+     *
+     * @param ok Whether to include application identification headers.
+     * Pass `true` to enable or `false` to disable.
+     */
+    setSendAppInformation(ok: boolean): void;
+
+    /**
      * Registers a global middleware handler.
      *
      * The middleware function is executed for every incoming request, in the order it was added.
@@ -166,6 +175,12 @@ class Application extends EventEmitter implements IApplication {
     private _middlewares: ILayerInfo<HandlerFunc>[];
     private _prerequisites: ILayerInfo<HandlerFunc>[];
     private _isRunning: boolean;
+
+    /**
+     * Controls whether application identification headers are included
+     * in HTTP responses. Disabled by default to minimize information disclosure.
+     */
+    private _sendAppInformation: boolean = false;
 
     /**
      * Gets the cwserver version.
@@ -573,14 +588,31 @@ class Application extends EventEmitter implements IApplication {
     }
 
     /**
-     * Sets the server, x-app-version and x-powered-by headers on the response.
+     * Sets application identification headers on the HTTP response
+     * when {@link _sendAppInformation} is enabled.
      *
-     * @param res Response to set headers on.
+     * Headers include the server name, application version, and technology provider.
+     *
+     * @param res HTTP response on which to set the headers.
      */
     private _setAppHeader(res: Response) {
+        if (!this._sendAppInformation)
+            return;
+
         res.setHeader('server', 'FSys Frontend');
         res.setHeader('x-app-version', appVersion);
         res.setHeader('x-powered-by', 'fsys.tech');
+    }
+
+    /**
+     * Enables or disables the inclusion of application identification
+     * headers in HTTP responses.
+     *
+     * @param ok Whether to include application identification headers.
+     * Pass `true` to enable or `false` to disable.
+     */
+    public setSendAppInformation(ok: boolean): void {
+        this._sendAppInformation = ok;
     }
 
     /**

@@ -23,6 +23,14 @@ export interface IApplication {
      */
     clearHandler(): void;
     /**
+     * Enables or disables the inclusion of application identification
+     * headers in HTTP responses.
+     *
+     * @param ok Whether to include application identification headers.
+     * Pass `true` to enable or `false` to disable.
+     */
+    setSendAppInformation(ok: boolean): void;
+    /**
      * Registers a global middleware handler.
      *
      * The middleware function is executed for every incoming request, in the order it was added.

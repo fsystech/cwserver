@@ -172,6 +172,15 @@ export interface ICwServer {
     createLogger(): void;
 
     /**
+     * Enables or disables the inclusion of application identification
+     * headers in HTTP responses.
+     *
+     * @param ok Whether to include application identification headers.
+     * Pass `true` to enable or `false` to disable.
+     */
+    setSendAppInformation(ok: boolean): void;
+
+    /**
      * Updates the current server-side encryption settings.
      *
      * If an existing encryption instance is present, it is removed first.
@@ -971,6 +980,17 @@ export class CwServer implements ICwServer {
             );
 
         this._log = new ShadowLogger();
+    }
+
+    /**
+     * Enables or disables the inclusion of application identification
+     * headers in HTTP responses.
+     *
+     * @param ok Whether to include application identification headers.
+     * Pass `true` to enable or `false` to disable.
+     */
+    public setSendAppInformation(ok: boolean): void {
+        void ok;
     }
 
     /**
@@ -1792,6 +1812,9 @@ export function initilizeServer(appRoot: string, wwwName?: string): IAppUtility 
         _server.on = (ev: "shutdown", handler: () => void): void => {
             _app.on(ev, handler);
         };
+
+        _server.setSendAppInformation = (ok: boolean) =>
+            _app.setSendAppInformation(ok);
 
         if (_server.config.isDebug) {
 

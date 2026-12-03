@@ -123,6 +123,14 @@ export interface ICwServer {
     /** Initializes the server logger. */
     createLogger(): void;
     /**
+     * Enables or disables the inclusion of application identification
+     * headers in HTTP responses.
+     *
+     * @param ok Whether to include application identification headers.
+     * Pass `true` to enable or `false` to disable.
+     */
+    setSendAppInformation(ok: boolean): void;
+    /**
      * Updates the current server-side encryption settings.
      *
      * If an existing encryption instance is present, it is removed first.
@@ -530,6 +538,14 @@ export declare class CwServer implements ICwServer {
      * @param wwwName Name of the public directory under the app root; required.
      */
     constructor(appRoot: string, wwwName?: string);
+    /**
+     * Enables or disables the inclusion of application identification
+     * headers in HTTP responses.
+     *
+     * @param ok Whether to include application identification headers.
+     * Pass `true` to enable or `false` to disable.
+     */
+    setSendAppInformation(ok: boolean): void;
     /**
      * Creates the context object made available to view templates; the base implementation returns an
      * empty object.

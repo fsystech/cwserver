@@ -15,6 +15,11 @@ declare class DefaultHttpHeaders {
      */
     deleteHeader(key: string): void;
     /**
+     * Removes all headers from the default header collection,
+     * resetting it to an empty object.
+     */
+    clearHeader(): void;
+    /**
      * Returns the current default headers.
      *
      * @returns Read-only map of header names to values.

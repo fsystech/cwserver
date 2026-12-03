@@ -577,9 +577,12 @@ describe("cwserver-get", () => {
             });
     });
     it('test applicaton cookie', (done: Mocha.Done): void => {
+        appUtility.server.setSendAppInformation(true);
+        
         getAgent()
             .get(`http://localhost:${appUtility.port}/cookie`)
             .end((err, res) => {
+                console.log(err);
                 expect(err).not.toBeInstanceOf(Error);
                 expect(res.status).toBe(200);
                 toBeApplicationJson(res.header["content-type"]);
@@ -589,6 +592,7 @@ describe("cwserver-get", () => {
             });
     });
     it('try to access config.hiddenDirectory', (done: Mocha.Done): void => {
+        
         getAgent()
             .get(`http://localhost:${appUtility.port}/lib/`)
             .end((err, res) => {
@@ -1887,6 +1891,7 @@ describe("cwserver-gzip-response", () => {
 });
 describe("cwserver-mime-type", () => {
     it('served static file no cache', (done: Mocha.Done): void => {
+
         const old = appUtility.server.config.liveStream;
         appUtility.server.config.liveStream = [];
         getAgent()
@@ -2302,6 +2307,7 @@ describe("cwserver-utility", () => {
     it("update outgoing header", function (done: Mocha.Done): void {
         defaultHeaders.addHeader("x-app-type", "Test");
         defaultHeaders.deleteHeader("x-app-type");
+        defaultHeaders.clearHeader();
         done();
     });
 

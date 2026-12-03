@@ -22,7 +22,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 class DefaultHttpHeaders {
     constructor() {
         this._headers = {
-            "x-xss-protection": "1; mode=block",
+            "x-xss-protection": "0",
             "x-content-type-options": "nosniff",
             "x-frame-options": "SAMEORIGIN",
             // Prevent leaking referrer information
@@ -52,6 +52,13 @@ class DefaultHttpHeaders {
         if (!this._headers[key])
             return;
         delete this._headers[key];
+    }
+    /**
+     * Removes all headers from the default header collection,
+     * resetting it to an empty object.
+     */
+    clearHeader() {
+        this._headers = {};
     }
     /**
      * Returns the current default headers.

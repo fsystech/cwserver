@@ -133,6 +133,11 @@ class Application extends node_events_1.EventEmitter {
      */
     constructor(isDebug = true) {
         super();
+        /**
+         * Controls whether application identification headers are included
+         * in HTTP responses. Disabled by default to minimize information disclosure.
+         */
+        this._sendAppInformation = false;
         this._onNewRequest = this._onNewRequest.bind(this);
         this._isDebug = isDebug;
         this._httpServer = _createServer(this._onNewRequest);
@@ -441,14 +446,29 @@ class Application extends node_events_1.EventEmitter {
         return this;
     }
     /**
-     * Sets the server, x-app-version and x-powered-by headers on the response.
+     * Sets application identification headers on the HTTP response
+     * when {@link _sendAppInformation} is enabled.
      *
-     * @param res Response to set headers on.
+     * Headers include the server name, application version, and technology provider.
+     *
+     * @param res HTTP response on which to set the headers.
      */
     _setAppHeader(res) {
+        if (!this._sendAppInformation)
+            return;
         res.setHeader('server', 'FSys Frontend');
         res.setHeader('x-app-version', exports.appVersion);
         res.setHeader('x-powered-by', 'fsys.tech');
+    }
+    /**
+     * Enables or disables the inclusion of application identification
+     * headers in HTTP responses.
+     *
+     * @param ok Whether to include application identification headers.
+     * Pass `true` to enable or `false` to disable.
+     */
+    setSendAppInformation(ok) {
+        this._sendAppInformation = ok;
     }
     /**
      * Handles a new HTTP request: sets headers, tracks response closing, emits request-begain (if enabled)

@@ -25,7 +25,7 @@ type HeaderType = Record<string, number | string | readonly string[]>;
 
 class DefaultHttpHeaders {
     private _headers: HeaderType = {
-        "x-xss-protection": "1; mode=block",
+        "x-xss-protection": "0",
         "x-content-type-options": "nosniff",
         "x-frame-options": "SAMEORIGIN",
 
@@ -61,6 +61,14 @@ class DefaultHttpHeaders {
             return;
 
         delete this._headers[key];
+    }
+
+    /**
+     * Removes all headers from the default header collection,
+     * resetting it to an empty object.
+     */
+    public clearHeader(): void {
+        this._headers = {};
     }
 
     /**
