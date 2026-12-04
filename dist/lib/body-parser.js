@@ -101,6 +101,7 @@ function _safeFileName(fileName) {
     return cleaned;
 }
 const data_parser_1 = require("./data-parser");
+const form_sanitize_1 = require("./form-sanitize");
 const incomingContentType = {
     APP_JSON: "application/json",
     MULTIPART: "multipart/form-data",
@@ -372,22 +373,38 @@ class BodyParser {
         return forward();
     }
     /**
-     * Builds an object of the request data. For JSON bodies it parses the raw data; for URL-encoded or
-     * multipart bodies it merges decoded body fields with multipart fields. Throws if the body is raw
-     * text.
+     * Parses the request body and returns its data as a JSON-compatible object.
      *
+     * - JSON bodies are parsed directly from the raw request data.
+     * - URL-encoded and multipart bodies are decoded and merged into a single object.
+     * - Raw text bodies are not supported and cause an exception.
+     *
+     * When normalization is enabled, the resulting object is processed by
+     * {@link normalizeFormPayload} to remove potentially unsafe top-level
+     * property keys and convert values into transport-compatible representations.
+     *
+     * @param normalize Whether to normalize the parsed request payload.
+     * Defaults to `false`.
      * @returns An object containing the parsed request data.
+     * @throws {Error} If the request is invalid or the body contains raw text.
      */
-    getJson() {
+    getJson(normalize = false) {
         this.isValidRequest();
         if (this._contentTypeEnum === ContentType.APP_JSON) {
-            return app_util_1.Util.JSON.parse(this._parser.getRawData());
+            const data = app_util_1.Util.JSON.parse(this._parser.getRawData());
+            if (normalize) {
+                return (0, form_sanitize_1.normalizeFormPayload)(data);
+            }
+            return data;
         }
         if (this._contentTypeEnum === ContentType.RAW_TEXT) {
-            throw new Error("Raw Text data found. It's can not transform to json.");
+            throw new Error("Raw text request bodies cannot be converted to JSON.");
         }
         const outObj = decodeBodyBuffer(this._parser.body);
         app_util_1.Util.extend(outObj, this._parser.getMultipartBody());
+        if (normalize) {
+            return (0, form_sanitize_1.normalizeFormPayload)(outObj);
+        }
         return outObj;
     }
     /**

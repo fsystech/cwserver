@@ -2402,6 +2402,12 @@ describe("cwserver-utility", () => {
         done();
     })
     it("test-app-utility", function (done: Mocha.Done) {
+
+        expect(cwserver.normalizeFormPayload({
+            "__proto__": 1,
+            "\\ss": "'1`"
+        })).toBeDefined();
+
         const slogger = new cwserver.ShadowLogger();
         slogger.newLine();
         expect(slogger.isProduction).toBeTruthy();
@@ -2826,9 +2832,7 @@ describe("cwserver-utility", () => {
                 let oldError = Util.clone(appUtility.server.config.errorPage);
                 appUtility.server.config.errorPage = {};
                 expect(appUtility.server.getErrorPath(500)).toBeDefined();
-                expect(shouldBeError(() => {
-                    appUtility.server.getErrorPath(402);
-                })).toBeUndefined();
+                expect(appUtility.server.getErrorPath(402)).toBeUndefined();
                 Util.extend(appUtility.server.config.errorPage, oldError);
                 expect(appUtility.server.getErrorPath(500, true)).toBeDefined();
                 oldError = Util.clone(appUtility.server.errorPage);

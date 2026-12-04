@@ -75,9 +75,11 @@ export class DataParser implements IDataParser {
     constructor(
         tempDir: string
     ) {
-        this._errors = []; this._files = [];
+        this._errors = []; 
+        this._files = [];
         this._body = new BufferArray();
-        this._readers = []; this._tempDir = tempDir;
+        this._readers = []; 
+        this._tempDir = tempDir;
         this._multipartBody = {};
     }
 
