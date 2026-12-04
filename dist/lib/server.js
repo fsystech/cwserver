@@ -826,10 +826,11 @@ class CwServer {
         if (!ctx.error) {
             return false;
         }
-        if (!this._config.isDebug) {
+        if (!this.isDebug) {
             ctx.res
-                .status(500)
-                .send("Internal error occurred. Please try again.");
+                .type("html")
+                .status(400)
+                .send(http_status_code_1.HttpStatusCode[400]);
             return true;
         }
         const message = this.escape(ctx.error
@@ -837,6 +838,7 @@ class CwServer {
             .replace(this._rootregx, "$root")
             .replace(this._publicregx, "$public/"));
         ctx.res
+            .type("html")
             .status(500)
             .send(`<pre>${message}</pre>`);
         return true;
@@ -863,7 +865,10 @@ class CwServer {
         if (this._errorPage[code]) {
             return this._errorPage[code];
         }
-        throw new Error(`No error page found in app.config.json->errorPage[${code}]`);
+        // throw new Error(
+        //     `No error page found in app.config.json->errorPage[${code}]`
+        // );
+        return undefined;
     }
     /**
      * Sends a generic HTTP status response for API requests without
@@ -887,7 +892,7 @@ class CwServer {
         // Return a generic status response without exposing internal details.
         res.status(_code);
         if (text) {
-            res.type("text").send(text);
+            res.type("html").send(text);
         }
         else {
             res.end();
@@ -910,14 +915,19 @@ class CwServer {
             return;
         }
         status !== null && status !== void 0 ? status : (status = http_status_1.HttpStatus.getResInfo(path, 200));
-        if (!this.isDebug && this._isAPIMode && status.isErrorCode) {
-            return this.sendApiStatusResponse(ctx.res, status.code);
+        if (!this.isDebug && status.isErrorCode) {
+            if (status.code !== 404 || this._isAPIMode) {
+                return this.sendApiStatusResponse(ctx.res, status.code);
+            }
         }
         if (!status.isErrorCode && typeof path !== "string") {
             throw new Error("Path should be string...");
         }
         if (status.isErrorCode &&
             ctx.req.get("x-requested-with") === "XMLHttpRequest") {
+            if (!this.isDebug) {
+                return this.sendApiStatusResponse(ctx.res, status.code);
+            }
             return ctx.res
                 .status(status.code)
                 .type("text")

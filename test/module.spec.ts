@@ -2817,7 +2817,7 @@ describe("cwserver-utility", () => {
                 expect(appUtility.server.getErrorPath(500)).toBeDefined();
                 expect(shouldBeError(() => {
                     appUtility.server.getErrorPath(402);
-                })).toBeInstanceOf(Error);
+                })).toBeUndefined();
                 Util.extend(appUtility.server.config.errorPage, oldError);
                 expect(appUtility.server.getErrorPath(500, true)).toBeDefined();
                 oldError = Util.clone(appUtility.server.errorPage);

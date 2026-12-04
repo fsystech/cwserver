@@ -1482,10 +1482,11 @@ export class CwServer implements ICwServer {
             return false;
         }
 
-        if (!this._config.isDebug) {
+        if (!this.isDebug) {
             ctx.res
-                .status(500)
-                .send("Internal error occurred. Please try again.");
+                .type("html")
+                .status(400)
+                .send(HttpStatusCode[400]);
 
             return true;
         }
@@ -1498,6 +1499,7 @@ export class CwServer implements ICwServer {
         );
 
         ctx.res
+            .type("html")
             .status(500)
             .send(`<pre>${message}</pre>`);
 
@@ -1537,9 +1539,10 @@ export class CwServer implements ICwServer {
             return this._errorPage[code];
         }
 
-        throw new Error(
-            `No error page found in app.config.json->errorPage[${code}]`
-        );
+        // throw new Error(
+        //     `No error page found in app.config.json->errorPage[${code}]`
+        // );
+        return undefined;
     }
 
     /**
@@ -1567,7 +1570,7 @@ export class CwServer implements ICwServer {
         res.status(_code);
 
         if (text) {
-            res.type("text").send(text);
+            res.type("html").send(text);
         } else {
             res.end();
         }
@@ -1599,8 +1602,10 @@ export class CwServer implements ICwServer {
 
         status ??= HttpStatus.getResInfo(path, 200);
 
-        if (!this.isDebug && this._isAPIMode && status.isErrorCode) {
-            return this.sendApiStatusResponse(ctx.res, status.code);
+        if (!this.isDebug && status.isErrorCode) {
+            if (status.code !== 404 || this._isAPIMode) {
+                return this.sendApiStatusResponse(ctx.res, status.code);
+            }
         }
 
         if (!status.isErrorCode && typeof path !== "string") {
@@ -1611,6 +1616,11 @@ export class CwServer implements ICwServer {
             status.isErrorCode &&
             ctx.req.get("x-requested-with") === "XMLHttpRequest"
         ) {
+
+            if (!this.isDebug) {
+                return this.sendApiStatusResponse(ctx.res, status.code);
+            }
+
             return ctx.res
                 .status(status.code)
                 .type("text")
@@ -1666,6 +1676,7 @@ export class CwServer implements ICwServer {
         }
 
         ctx.res.render(ctx, nextPath, status);
+
     }
 
     /**
