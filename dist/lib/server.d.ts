@@ -324,6 +324,20 @@ export interface ICwServer {
      * @param {() => void} handler - The event handler function.
      */
     on(ev: "shutdown", handler: () => void): void;
+    /**
+     * Sends a generic HTTP status response for API requests without
+     * rendering an error page or exposing internal server details.
+     *
+     * @remarks
+     * HTTP 500 (Internal Server Error) is intentionally mapped to
+     * HTTP 400 (Bad Request). If a standard status description is
+     * available, it is returned as plain text; otherwise, the response
+     * is terminated without a body.
+     *
+     * @param res - The HTTP response instance.
+     * @param code - The HTTP status code to send.
+     */
+    sendApiStatusResponse(res: IResponse, code: number): void;
 }
 export type IViewHandler = (app: IApplication, controller: IController, server: ICwServer) => void;
 export declare class ServerEncryption implements IServerEncryption {
@@ -707,6 +721,20 @@ export declare class CwServer implements ICwServer {
      * @returns The error page path, or undefined when tryServer is true and no built-in page exists.
      */
     getErrorPath(statusCode: number, tryServer?: boolean): string | undefined;
+    /**
+     * Sends a generic HTTP status response for API requests without
+     * rendering an error page or exposing internal server details.
+     *
+     * @remarks
+     * HTTP 500 (Internal Server Error) is intentionally mapped to
+     * HTTP 400 (Bad Request). If a standard status description is
+     * available, it is returned as plain text; otherwise, the response
+     * is terminated without a body.
+     *
+     * @param res - The HTTP response instance.
+     * @param code - The HTTP status code to send.
+     */
+    sendApiStatusResponse(res: IResponse, code: number): void;
     /**
      * Transfers processing to another path or to an error page for a status code, rendering the result.
      * Responds with plain text for error codes on XMLHttpRequest requests, records errors, and falls back

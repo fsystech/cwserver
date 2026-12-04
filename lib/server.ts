@@ -47,6 +47,7 @@ import { _ctxManager, type IContext } from "./context";
 import { Session, type ISession } from "./session";
 import defaultHeaders from "./default-headers";
 import { Bundler } from "./app-bundler";
+import { HttpStatusCode } from "./http-status-code";
 
 export type AppHandler = (
     ctx: IContext, requestParam?: IRequestParam
@@ -397,6 +398,21 @@ export interface ICwServer {
      * @param {() => void} handler - The event handler function.
      */
     on(ev: "shutdown", handler: () => void): void;
+
+    /**
+     * Sends a generic HTTP status response for API requests without
+     * rendering an error page or exposing internal server details.
+     *
+     * @remarks
+     * HTTP 500 (Internal Server Error) is intentionally mapped to
+     * HTTP 400 (Bad Request). If a standard status description is
+     * available, it is returned as plain text; otherwise, the response
+     * is terminated without a body.
+     *
+     * @param res - The HTTP response instance.
+     * @param code - The HTTP status code to send.
+     */
+    sendApiStatusResponse(res: IResponse, code: number): void
 }
 
 export type IViewHandler = (app: IApplication, controller: IController, server: ICwServer) => void;
@@ -1527,6 +1543,37 @@ export class CwServer implements ICwServer {
     }
 
     /**
+     * Sends a generic HTTP status response for API requests without
+     * rendering an error page or exposing internal server details.
+     *
+     * @remarks
+     * HTTP 500 (Internal Server Error) is intentionally mapped to
+     * HTTP 400 (Bad Request). If a standard status description is
+     * available, it is returned as plain text; otherwise, the response
+     * is terminated without a body.
+     *
+     * @param res - The HTTP response instance.
+     * @param code - The HTTP status code to send.
+     */
+    public sendApiStatusResponse(res: IResponse, code: number): void {
+        // Prevent duplicate responses after the headers have been sent.
+        if (res.headersSent || res.writableEnded)
+            return;
+
+        const _code = code === 500 ? 400 : code;
+        const text = HttpStatusCode[_code];
+
+        // Return a generic status response without exposing internal details.
+        res.status(_code);
+
+        if (text) {
+            res.type("text/plain").send(text);
+        } else {
+            res.end();
+        }
+    }
+
+    /**
      * Transfers processing to another path or to an error page for a status code, rendering the result.
      * Responds with plain text for error codes on XMLHttpRequest requests, records errors, and falls back
      * to passError when no page is available.
@@ -1553,9 +1600,7 @@ export class CwServer implements ICwServer {
         status ??= HttpStatus.getResInfo(path, 200);
 
         if (!this.isDebug && this._isAPIMode && status.isErrorCode) {
-            // Return a generic Bad Request response for internal server errors.
-            ctx.res.status(status.code === 500 ? 400 : status.code).end();
-            return;
+            return this.sendApiStatusResponse(ctx.res, status.code);
         }
 
         if (!status.isErrorCode && typeof path !== "string") {
@@ -1946,8 +1991,9 @@ export function initilizeServer(appRoot: string, wwwName?: string): IAppUtility 
                         HttpStatus.isErrorCode(code)
                     ) {
 
-                        // Return a generic Bad Request response for internal server errors.
-                        return res.status(code === 500 ? 400 : code).end();
+                        return _server.sendApiStatusResponse(
+                            res, code
+                        );
                     }
 
                     return _process.render(
