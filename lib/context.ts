@@ -244,7 +244,7 @@ export interface IContext {
      * @param debug The diagnostic payload returned in debug mode.
      * @param original The standard payload returned when debug mode is disabled.
      */
-    jsonIfDebug(debug: Record<string, string>, original: Record<string, any>): void;
+    jsonIfDebug(debug: Record<string, any>, original: Record<string, any>): void;
 
     /**
      * Records an error for the current request context.
@@ -522,7 +522,7 @@ export class Context implements IContext {
      * @param debug The diagnostic payload returned in debug mode.
      * @param original The standard payload returned when debug mode is disabled.
      */
-    public jsonIfDebug(debug: Record<string, string>, original: Record<string, any>): void {
+    public jsonIfDebug(debug: Record<string, any>, original: Record<string, any>): void {
         if (this._isDisposed)
             return;
 
