@@ -693,6 +693,17 @@ describe("cwserver-template-engine", () => {
                 done();
             });
     });
+    it('not exists error page runtime error', (done: Mocha.Done): void => {
+
+        getAgent()
+            .get(`http://localhost:${appUtility.port}/error/400`)
+            .end((err, res) => {
+                expect(err).toBeInstanceOf(Error);
+                expect(res.status).toBe(400);
+                toBeTextHtml(res.header["content-type"]);
+                done();
+            });
+    });
     it('should template response as gzip', (done: Mocha.Done): void => {
         const filePath: string = appUtility.server.mapPath("/test.html");
         expect(fs.existsSync(filePath)).toEqual(false);

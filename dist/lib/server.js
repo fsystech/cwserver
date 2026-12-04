@@ -951,8 +951,7 @@ class CwServer {
             ? path
             : this.getErrorPath(path, tryServer);
         if (!nextPath) {
-            this.passError(ctx);
-            return;
+            return this.sendApiStatusResponse(ctx.res, status.code);
         }
         if (status.isErrorCode && !status.isInternalErrorCode) {
             this.addError(ctx, `${status.code} ${status.description}`);

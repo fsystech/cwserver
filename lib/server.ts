@@ -1542,6 +1542,7 @@ export class CwServer implements ICwServer {
         // throw new Error(
         //     `No error page found in app.config.json->errorPage[${code}]`
         // );
+
         return undefined;
     }
 
@@ -1656,8 +1657,7 @@ export class CwServer implements ICwServer {
                 : this.getErrorPath(path, tryServer);
 
         if (!nextPath) {
-            this.passError(ctx);
-            return;
+            return this.sendApiStatusResponse(ctx.res, status.code);
         }
 
         if (status.isErrorCode && !status.isInternalErrorCode) {
