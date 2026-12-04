@@ -20,6 +20,7 @@ export { getMimeType, setMimeType } from './lib/http-mime-types';
 export { UploadFileInfo, type IBodyParser } from './lib/body-parser';
 export { type IPostedFileInfo } from './lib/posted-file-info';
 export type { IResponse } from './lib/response';
+export { HttpStatusCode } from './lib/http-status-code';
 export type { CompressionType } from './lib/app-global';
 export { getClientIp, getPeerIp, parseIp, setTrustProxy, getTrustProxy, type TrustProxyMode } from './lib/network-utils';
 export type { IoResult, QResult, QueryResult } from './lib/db-type';
