@@ -102,6 +102,14 @@ export interface ICwServer {
     /** The version of the server. */
     readonly version: string;
     /**
+     * Indicates whether the server is operating in debug mode.
+     *
+     * When enabled, detailed diagnostic and error information may be
+     * exposed to assist with development and troubleshooting.
+     * Should be disabled in production environments.
+     */
+    readonly isDebug: boolean;
+    /**
      * Indicates whether the server is operating in API mode.
      *
      * In API mode, error-page rendering is suppressed for HTTP error

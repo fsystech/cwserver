@@ -23,6 +23,7 @@ exports._ctxManager = exports.Context = void 0;
 // 6:01 PM 2/7/2026
 // by rajib chy
 const app_util_1 = require("./app-util");
+const http_status_code_1 = require("./http-status-code");
 class Context {
     /**
      * Indicates whether this context has been disposed.
@@ -160,6 +161,37 @@ class Context {
         if (this._isDisposed)
             return;
         this._res.json(body, this._req.acceptEncoding());
+    }
+    /**
+     * Sends a Bad Request response with optional diagnostic information.
+     *
+     * In debug mode:
+     * - Returns HTTP 204 (No Content) when no body is provided.
+     * - Sends the supplied body directly when it is a string.
+     * - Serializes the supplied body as JSON when it is an object.
+     *
+     * In production mode, returns a generic HTTP 400 (Bad Request)
+     * response without exposing internal error or diagnostic details.
+     *
+     * No response is sent if the current context has been disposed.
+     *
+     * @param body Optional diagnostic message or structured error object.
+     * Ignored when debug mode is disabled.
+     * @returns void
+     */
+    sendBadRequest(body) {
+        if (this._isDisposed)
+            return;
+        if (this._server.isDebug) {
+            if (!body) {
+                return this._res.status(204).type("text").send(http_status_code_1.HttpStatusCode[204]);
+            }
+            if (typeof (body) === "string") {
+                return this._res.send(body);
+            }
+            return this.json(body);
+        }
+        return this._res.status(400).type("text").send(http_status_code_1.HttpStatusCode[400]);
     }
     /**
      * Sends a 302 redirect to the given URL; does nothing if disposed.

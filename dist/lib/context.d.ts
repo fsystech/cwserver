@@ -169,6 +169,24 @@ export interface IContext {
      */
     json(body: Record<string, any>): void;
     /**
+     * Sends a Bad Request response with optional diagnostic information.
+     *
+     * In debug mode:
+     * - Returns HTTP 204 (No Content) when no body is provided.
+     * - Sends the supplied body directly when it is a string.
+     * - Serializes the supplied body as JSON when it is an object.
+     *
+     * In production mode, returns a generic HTTP 400 (Bad Request)
+     * response without exposing internal error or diagnostic details.
+     *
+     * No response is sent if the current context has been disposed.
+     *
+     * @param body Optional diagnostic message or structured error object.
+     * Ignored when debug mode is disabled.
+     * @returns void
+     */
+    sendBadRequest(body?: Record<string, any> | string): void;
+    /**
      * Records an error for the current request context.
      *
      * The error is forwarded to the server's error handling pipeline for
@@ -358,6 +376,24 @@ export declare class Context implements IContext {
      * @param body Object to serialize as JSON.
      */
     json(body: Record<string, any>): void;
+    /**
+     * Sends a Bad Request response with optional diagnostic information.
+     *
+     * In debug mode:
+     * - Returns HTTP 204 (No Content) when no body is provided.
+     * - Sends the supplied body directly when it is a string.
+     * - Serializes the supplied body as JSON when it is an object.
+     *
+     * In production mode, returns a generic HTTP 400 (Bad Request)
+     * response without exposing internal error or diagnostic details.
+     *
+     * No response is sent if the current context has been disposed.
+     *
+     * @param body Optional diagnostic message or structured error object.
+     * Ignored when debug mode is disabled.
+     * @returns void
+     */
+    sendBadRequest(body?: Record<string, any> | string): void;
     /**
      * Sends a 302 redirect to the given URL; does nothing if disposed.
      *

@@ -26,6 +26,7 @@ import type { IResponse } from "./response";
 import type { IRequest } from "./request";
 import type { ICwServer } from "./server";
 import type { ISession } from "./session";
+import { HttpStatusCode } from "./http-status-code";
 
 /**
  * Callback used to continue request processing.
@@ -208,6 +209,25 @@ export interface IContext {
      * @param body - The JSON-serializable object to send in the response.
      */
     json(body: Record<string, any>): void;
+
+    /**
+     * Sends a Bad Request response with optional diagnostic information.
+     *
+     * In debug mode:
+     * - Returns HTTP 204 (No Content) when no body is provided.
+     * - Sends the supplied body directly when it is a string.
+     * - Serializes the supplied body as JSON when it is an object.
+     *
+     * In production mode, returns a generic HTTP 400 (Bad Request)
+     * response without exposing internal error or diagnostic details.
+     *
+     * No response is sent if the current context has been disposed.
+     *
+     * @param body Optional diagnostic message or structured error object.
+     * Ignored when debug mode is disabled.
+     * @returns void
+     */
+    sendBadRequest(body?: Record<string, any> | string): void;
 
     /**
      * Records an error for the current request context.
@@ -470,6 +490,42 @@ export class Context implements IContext {
         );
     }
 
+    /**
+     * Sends a Bad Request response with optional diagnostic information.
+     *
+     * In debug mode:
+     * - Returns HTTP 204 (No Content) when no body is provided.
+     * - Sends the supplied body directly when it is a string.
+     * - Serializes the supplied body as JSON when it is an object.
+     *
+     * In production mode, returns a generic HTTP 400 (Bad Request)
+     * response without exposing internal error or diagnostic details.
+     *
+     * No response is sent if the current context has been disposed.
+     *
+     * @param body Optional diagnostic message or structured error object.
+     * Ignored when debug mode is disabled.
+     * @returns void
+     */
+    public sendBadRequest(body?: Record<string, any> | string): void {
+        if (this._isDisposed)
+            return;
+
+        if (this._server.isDebug) {
+
+            if (!body) {
+                return this._res.status(204).type("text").send(HttpStatusCode[204]);
+            }
+
+            if (typeof (body) === "string") {
+                return this._res.send(body);
+            }
+
+            return this.json(body);
+        }
+
+        return this._res.status(400).type("text").send(HttpStatusCode[400]);
+    }
     /**
      * Sends a 302 redirect to the given URL; does nothing if disposed.
      *

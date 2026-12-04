@@ -92,7 +92,7 @@ registerView(async (app: IApplication, controller: IController, server: ICwServe
 		req.session = server.parseSession(req.headers, req.cookies);
 		return next();
 	});
-	
+
 	expect(SessionSecurity.getRemoteAddress("::1")).toEqual('127.0.0');
 	fsw.mkdirSync(server.config.staticFile.tempPath, "");
 	expect(parseCookie(["test"])).toBeInstanceOf(Object);
@@ -820,11 +820,9 @@ registerView(async (app: IApplication, controller: IController, server: ICwServe
 						);
 					}
 
-					// expect(shouldBeError(() => {
-					// 	ctx.res.json(
-					// 		data, "GZIP"
-					// 	);
-					// })).toBeInstanceOf(Error);
+					setTimeout(() => {
+						expect(ctx.sendBadRequest(data)).toBeUndefined();
+					}, 100);
 
 					return;
 				}
