@@ -1,61 +1,71 @@
 import type { IResInfo } from './app-static';
-export type Dict<T> = {
-    [K in string | number]: T | undefined;
-};
+export type Dict<T> = Record<string | number, T | undefined>;
+/**
+ * Provides utility methods for HTTP status code lookup, validation,
+ * classification, and response information generation.
+ */
 export declare class HttpStatus {
     /**
-     * Exposes the table of HTTP status codes and their descriptions.
-     *
-     * @returns Map from status code number to description text.
+     * Exposes the read-only table of supported HTTP status codes
+     * and their corresponding descriptions.
      */
-    static get statusCode(): {
-        [id: number]: string;
-    };
+    static get statusCode(): Readonly<Record<number, string>>;
     /**
-     * Returns the description text for an HTTP status code. Throws if the code is unknown.
+     * Returns the description associated with a supported HTTP status code.
      *
      * @param statusCode HTTP status code.
-     * @returns The description of the status code.
+     * @returns The corresponding status description.
+     * @throws {RangeError} If the status code is not supported.
      */
     static getDescription(statusCode: number): string;
     /**
-     * Extracts a status code from a file name in a path, for example error page names like 404.html. Falls
-     * back to the given code when none can be derived.
+     * Extracts a supported HTTP status code from a file path or filename.
      *
-     * @param path File path whose base name (without extension) may be a status code.
-     * @param statusCode Fallback status code returned when the path has no numeric name.
-     * @returns The status code parsed from the file name, or the fallback.
+     * Supports both Windows and Unix-style path separators.
+     *
+     * @param path File path or filename, such as `/errors/404.html`.
+     * @param statusCode Fallback status code.
+     * @returns The extracted status code, or the fallback if invalid.
      */
-    static fromPath(path: string | any, statusCode: any): number;
+    static fromPath(path: string, statusCode: number): number;
     /**
-     * Checks whether the code is a known HTTP status code.
+     * Determines whether the specified HTTP status code exists
+     * in the supported status code table.
      *
-     * @param statusCode HTTP status code to check.
-     * @returns True if the code is known, otherwise false.
+     * @param statusCode HTTP status code to validate.
+     * @returns True if the status code is supported; otherwise, false.
      */
     static isValidCode(statusCode: number): boolean;
     /**
-     * Builds a response info object for a status code taken from a number or a file path, flagging whether
-     * it is valid, an error code, or a 500 error, and adding a description for error codes.
+     * Creates response information from an HTTP status code or file path.
      *
-     * @param path Status code number, or a file path from which the code is derived.
-     * @param code Fallback status code used when the path yields none.
-     * @returns Response info with code, validity, error flags and description.
+     * Populates status validity, error classification, and the
+     * corresponding description for HTTP error responses.
+     *
+     * @param path HTTP status code or error page path.
+     * @param code Fallback status code.
+     * @returns The populated response information.
      */
-    static getResInfo(path: string | number, code: any): IResInfo;
+    static getResInfo(path: string | number, code: number): IResInfo;
     /**
-     * Checks whether a file name is a numeric valid HTTP error status code such as 404.
+     * Determines whether a filename without its extension represents
+     * a supported HTTP client or server error status code.
      *
-     * @param name File name (without extension) to test.
-     * @returns True if the name is a valid 4xx or 5xx status code, otherwise false.
+     * @param name Filename without its extension, such as `404`.
+     * @returns True if the filename represents a supported error code.
      */
     static isErrorFileName(name: string): boolean;
     /**
-     * Checks whether a status code belongs to an error class (client or server error). Throws if the
-     * code's class is not recognised.
+     * Determines whether an HTTP status code belongs to the
+     * client error (4xx) or server error (5xx) class.
      *
-     * @param code HTTP status code to test.
-     * @returns True for error codes, otherwise false.
+     * @remarks
+     * This method validates the HTTP status code range but does not
+     * require the code to exist in the supported status code table.
+     *
+     * @param code HTTP status code to classify.
+     * @returns True if the status code is between 400 and 599.
+     * @throws {RangeError} If the code is outside the valid HTTP status range.
      */
-    static isErrorCode(code: any): boolean;
+    static isErrorCode(code: number): boolean;
 }

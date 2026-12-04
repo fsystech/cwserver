@@ -132,7 +132,15 @@ export interface IContext {
     readonly server: ICwServer;
 
     /**
-     * Callback used to continue request processing within the request pipeline.
+     * Processes the specified HTTP status code and renders the
+     * corresponding response when required.
+     *
+     * In non-debug API mode, HTTP error responses are terminated
+     * without rendering an error page or exposing internal details.
+     *
+     * @param code HTTP status code. If omitted or 200, no action is taken.
+     * @param transfer Indicates whether response processing should be transferred.
+     * @returns The result of the response rendering operation, if applicable.
      */
     next: CtxNext;
 
@@ -305,7 +313,7 @@ export interface IContext {
 }
 
 export class Context implements IContext {
-    private _isDisposed: boolean;
+    private _isDisposed: boolean = false;
     /**
      * Indicates whether this context has been disposed.
      *
@@ -314,9 +322,9 @@ export class Context implements IContext {
     public get isDisposed(): boolean {
         return this._isDisposed;
     }
-    public error?: string;
-    public errorPage: string;
-    public errorCode: number;
+    public error: string = undefined;
+    public errorPage: string = "";
+    public errorCode: number = 0;
     private _res: IResponse;
     private _req: IRequest;
     /**
@@ -335,9 +343,9 @@ export class Context implements IContext {
     public get req(): IRequest {
         return this._req;
     }
-    public path: string;
-    public extension: string;
-    public root: string;
+    public path: string = "";
+    public extension: string = "";
+    public root: string = "";
     /**
      * Gets the session of the underlying request.
      *
@@ -366,7 +374,9 @@ export class Context implements IContext {
      * @returns The next handler function.
      */
     public get next(): CtxNext {
-        if (!this._isDisposed && this._next) return this._next;
+        if (!this._isDisposed && this._next)
+            return this._next;
+
         return (code?: number, transfer?: boolean): void => {
             if (this._isDisposed) return;
             // Unreachable....
@@ -395,10 +405,9 @@ export class Context implements IContext {
         req: IRequest,
         res: IResponse
     ) {
-        this._isDisposed = false;
-        this.error = void 0; this.path = ""; this.root = "";
-        this._res = res; this._req = req; this._server = server;
-        this.extension = ""; this.errorPage = ""; this.errorCode = 0;
+        this._res = res;
+        this._req = req;
+        this._server = server;
     }
 
     /**

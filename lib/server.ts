@@ -144,6 +144,14 @@ export interface ICwServer {
     /** The version of the server. */
     readonly version: string;
 
+    /**
+     * Indicates whether the server is operating in API mode.
+     *
+     * In API mode, error-page rendering is suppressed for HTTP error
+     * responses when debug mode is disabled.
+     */
+    readonly isAPIMode: boolean;
+
     /** Mapping of error pages based on status codes. */
     readonly errorPage: { [x: string]: string };
 
@@ -743,6 +751,7 @@ export class CwServer implements ICwServer {
     private _public: string;
     private _log: ILogger;
     private _root: string;
+    private _isAPIMode: boolean;
     // private preRegx: RegExp;
     private _rootregx: RegExp;
     private _publicregx: RegExp;
@@ -759,15 +768,24 @@ export class CwServer implements ICwServer {
      *
      * @returns The application version string.
      */
-    public get version() {
+    public get version(): string {
         return appVersion;
     }
+
+    public get isAPIMode(): boolean {
+        return this._isAPIMode;
+    }
+
+    public get isDebug(): boolean {
+        return this._config?.isDebug;
+    }
+
     /**
      * Gets whether the server has finished initialization.
      *
      * @returns True once init has been called.
      */
-    public get isInitialized() {
+    public get isInitialized(): boolean {
         return this._isInitialized;
     }
     /**
@@ -952,6 +970,8 @@ export class CwServer implements ICwServer {
             );
 
         this._userInteractive = false;
+
+        this._isAPIMode = process.env.DEFAULT_APP_MODE === "API";
 
         this.initilize();
 
@@ -1765,7 +1785,7 @@ export function initilizeServer(appRoot: string, wwwName?: string): IAppUtility 
                 || (typeof (transfer) === "boolean" && transfer === false)
                 || !HttpStatus.isErrorCode(code)
             ) {
-                return void 0;
+                return;
             }
 
             return _server.transferRequest(ctx, code);
@@ -1901,8 +1921,24 @@ export function initilizeServer(appRoot: string, wwwName?: string): IAppUtility 
                     code?: number,
                     transfer?: boolean
                 ): any => {
-                    if (!code || code === 200) {
+                    if (code === undefined || code === 200)
                         return;
+
+                    // Prevent duplicate responses after the headers have been sent.
+                    if (res.headersSent || res.writableEnded)
+                        return;
+
+                    // Normalize unsupported HTTP status codes to Internal Server Error.
+                    if (!HttpStatus.isValidCode(code))
+                        code = 500;
+
+                    // Suppress error-page rendering in production API mode.
+                    if (
+                        !_server.isDebug &&
+                        _server.isAPIMode &&
+                        HttpStatus.isErrorCode(code)
+                    ) {
+                        return res.status(code).end();
                     }
 
                     return _process.render(

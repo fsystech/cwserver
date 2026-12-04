@@ -101,6 +101,13 @@ export interface IServerConfig {
 export interface ICwServer {
     /** The version of the server. */
     readonly version: string;
+    /**
+     * Indicates whether the server is operating in API mode.
+     *
+     * In API mode, error-page rendering is suppressed for HTTP error
+     * responses when debug mode is disabled.
+     */
+    readonly isAPIMode: boolean;
     /** Mapping of error pages based on status codes. */
     readonly errorPage: {
         [x: string]: string;
@@ -462,6 +469,7 @@ export declare class CwServer implements ICwServer {
     private _public;
     private _log;
     private _root;
+    private _isAPIMode;
     private _rootregx;
     private _publicregx;
     private _config;
@@ -478,6 +486,8 @@ export declare class CwServer implements ICwServer {
      * @returns The application version string.
      */
     get version(): string;
+    get isAPIMode(): boolean;
+    get isDebug(): boolean;
     /**
      * Gets whether the server has finished initialization.
      *

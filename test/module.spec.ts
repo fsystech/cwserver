@@ -578,7 +578,7 @@ describe("cwserver-get", () => {
     });
     it('test applicaton cookie', (done: Mocha.Done): void => {
         appUtility.server.setSendAppInformation(true);
-        
+
         getAgent()
             .get(`http://localhost:${appUtility.port}/cookie`)
             .end((err, res) => {
@@ -592,7 +592,7 @@ describe("cwserver-get", () => {
             });
     });
     it('try to access config.hiddenDirectory', (done: Mocha.Done): void => {
-        
+
         getAgent()
             .get(`http://localhost:${appUtility.port}/lib/`)
             .end((err, res) => {
@@ -2460,7 +2460,7 @@ describe("cwserver-utility", () => {
             appUtility.server.createLogger();
         })();
         expect(shouldBeError(() => {
-            HttpStatus.isErrorCode("adz");
+            HttpStatus.isErrorCode("adz" as any);
         })).toBeInstanceOf(Error);
         expect(shouldBeError(() => {
             HttpStatus.getDescription(45510);

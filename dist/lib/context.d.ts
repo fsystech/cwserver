@@ -94,7 +94,15 @@ export interface IContext {
      */
     readonly server: ICwServer;
     /**
-     * Callback used to continue request processing within the request pipeline.
+     * Processes the specified HTTP status code and renders the
+     * corresponding response when required.
+     *
+     * In non-debug API mode, HTTP error responses are terminated
+     * without rendering an error page or exposing internal details.
+     *
+     * @param code HTTP status code. If omitted or 200, no action is taken.
+     * @param transfer Indicates whether response processing should be transferred.
+     * @returns The result of the response rendering operation, if applicable.
      */
     next: CtxNext;
     /**
@@ -265,7 +273,7 @@ export declare class Context implements IContext {
      * @returns True if dispose has been called.
      */
     get isDisposed(): boolean;
-    error?: string;
+    error: string;
     errorPage: string;
     errorCode: number;
     private _res;

@@ -97,15 +97,15 @@ class Context {
      */
     constructor(server, req, res) {
         this._isDisposed = false;
-        this.error = void 0;
+        this.error = undefined;
+        this.errorPage = "";
+        this.errorCode = 0;
         this.path = "";
+        this.extension = "";
         this.root = "";
         this._res = res;
         this._req = req;
         this._server = server;
-        this.extension = "";
-        this.errorPage = "";
-        this.errorCode = 0;
     }
     /**
      * Records an error for this context on the server; does nothing if the context is disposed.

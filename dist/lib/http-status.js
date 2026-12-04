@@ -22,138 +22,116 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.HttpStatus = void 0;
 const app_static_1 = require("./app-static");
 const http_status_code_1 = require("./http-status-code");
-const _group = {
-    "1": {
-        type: "Informational",
-        error: false
-    },
-    "2": {
-        type: "Success",
-        error: false
-    },
-    "3": {
-        type: "Redirection",
-        error: false
-    },
-    "4": {
-        type: "Client Error",
-        error: true
-    },
-    "5": {
-        type: "Server Error",
-        error: true
-    }
-};
+/**
+ * Provides utility methods for HTTP status code lookup, validation,
+ * classification, and response information generation.
+ */
 class HttpStatus {
     /**
-     * Exposes the table of HTTP status codes and their descriptions.
-     *
-     * @returns Map from status code number to description text.
+     * Exposes the read-only table of supported HTTP status codes
+     * and their corresponding descriptions.
      */
-    static get statusCode() { return http_status_code_1.HttpStatusCode; }
+    static get statusCode() {
+        return http_status_code_1.HttpStatusCode;
+    }
     /**
-     * Returns the description text for an HTTP status code. Throws if the code is unknown.
+     * Returns the description associated with a supported HTTP status code.
      *
      * @param statusCode HTTP status code.
-     * @returns The description of the status code.
+     * @returns The corresponding status description.
+     * @throws {RangeError} If the status code is not supported.
      */
     static getDescription(statusCode) {
-        const desc = http_status_code_1.HttpStatusCode[statusCode];
-        if (desc)
-            return desc;
-        throw new Error(`Invalid ==> ${statusCode}...`);
+        const description = http_status_code_1.HttpStatusCode[statusCode];
+        if (description)
+            return description;
+        throw new RangeError(`Unsupported HTTP status code: ${statusCode}.`);
     }
     /**
-     * Extracts a status code from a file name in a path, for example error page names like 404.html. Falls
-     * back to the given code when none can be derived.
+     * Extracts a supported HTTP status code from a file path or filename.
      *
-     * @param path File path whose base name (without extension) may be a status code.
-     * @param statusCode Fallback status code returned when the path has no numeric name.
-     * @returns The status code parsed from the file name, or the fallback.
+     * Supports both Windows and Unix-style path separators.
+     *
+     * @param path File path or filename, such as `/errors/404.html`.
+     * @param statusCode Fallback status code.
+     * @returns The extracted status code, or the fallback if invalid.
      */
     static fromPath(path, statusCode) {
-        const outStatusCode = statusCode;
-        let index = path.lastIndexOf("/");
-        if (index < 0)
-            index = path.lastIndexOf("\\");
-        if (index < 0)
-            return outStatusCode;
-        const file = path.substring(index + 1);
-        index = file.lastIndexOf(".");
-        if (index < 0)
-            return outStatusCode;
-        const code = file.substring(0, index);
-        // check is valid server status code here...
-        statusCode = (0, app_static_1.toNumber)(code);
-        if (statusCode === 0)
-            return outStatusCode;
-        return statusCode;
+        const separatorIndex = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+        const fileName = path.substring(separatorIndex + 1);
+        const extensionIndex = fileName.lastIndexOf(".");
+        if (extensionIndex < 0)
+            return statusCode;
+        const name = fileName.substring(0, extensionIndex);
+        if (!/^\d{3}$/.test(name))
+            return statusCode;
+        const code = Number(name);
+        return this.isValidCode(code) ? code : statusCode;
     }
     /**
-     * Checks whether the code is a known HTTP status code.
+     * Determines whether the specified HTTP status code exists
+     * in the supported status code table.
      *
-     * @param statusCode HTTP status code to check.
-     * @returns True if the code is known, otherwise false.
+     * @param statusCode HTTP status code to validate.
+     * @returns True if the status code is supported; otherwise, false.
      */
     static isValidCode(statusCode) {
-        return http_status_code_1.HttpStatusCode[statusCode] ? true : false;
+        return Number.isInteger(statusCode) &&
+            statusCode >= 100 &&
+            statusCode <= 599 &&
+            typeof http_status_code_1.HttpStatusCode[statusCode] === "string";
     }
     /**
-     * Builds a response info object for a status code taken from a number or a file path, flagging whether
-     * it is valid, an error code, or a 500 error, and adding a description for error codes.
+     * Creates response information from an HTTP status code or file path.
      *
-     * @param path Status code number, or a file path from which the code is derived.
-     * @param code Fallback status code used when the path yields none.
-     * @returns Response info with code, validity, error flags and description.
+     * Populates status validity, error classification, and the
+     * corresponding description for HTTP error responses.
+     *
+     * @param path HTTP status code or error page path.
+     * @param code Fallback status code.
+     * @returns The populated response information.
      */
     static getResInfo(path, code) {
-        code = (0, app_static_1.toNumber)(code);
         const out = new app_static_1.ResInfo();
-        out.code = typeof (path) === "number" ? path : this.fromPath(path, code);
-        out.isValid = false;
-        out.isErrorCode = false;
-        out.isInternalErrorCode = false;
-        if (out.code > 0) {
-            out.isValid = this.isValidCode(out.code);
-        }
-        else {
-            out.isValid = false;
-        }
-        if (out.isValid)
-            out.isErrorCode = this.isErrorCode(out.code);
+        out.code = typeof path === "number"
+            ? path
+            : this.fromPath(path, code);
+        out.isValid = this.isValidCode(out.code);
+        out.isErrorCode = out.isValid && this.isErrorCode(out.code);
+        out.isInternalErrorCode = out.isErrorCode && out.code === 500;
         if (out.isErrorCode) {
             out.description = this.getDescription(out.code);
-            out.isInternalErrorCode = out.code === 500;
         }
         return out;
     }
     /**
-     * Checks whether a file name is a numeric valid HTTP error status code such as 404.
+     * Determines whether a filename without its extension represents
+     * a supported HTTP client or server error status code.
      *
-     * @param name File name (without extension) to test.
-     * @returns True if the name is a valid 4xx or 5xx status code, otherwise false.
+     * @param name Filename without its extension, such as `404`.
+     * @returns True if the filename represents a supported error code.
      */
     static isErrorFileName(name) {
-        if (/^\d*$/.test(name) === false)
-            return false;
-        const inf = _group[name.charAt(0)];
-        if (!inf || (inf && inf.error === false))
-            return false;
-        const statusCode = (0, app_static_1.toNumber)(name);
-        return this.isValidCode(statusCode);
+        return /^[45]\d{2}$/.test(name) &&
+            this.isValidCode(Number(name));
     }
     /**
-     * Checks whether a status code belongs to an error class (client or server error). Throws if the
-     * code's class is not recognised.
+     * Determines whether an HTTP status code belongs to the
+     * client error (4xx) or server error (5xx) class.
      *
-     * @param code HTTP status code to test.
-     * @returns True for error codes, otherwise false.
+     * @remarks
+     * This method validates the HTTP status code range but does not
+     * require the code to exist in the supported status code table.
+     *
+     * @param code HTTP status code to classify.
+     * @returns True if the status code is between 400 and 599.
+     * @throws {RangeError} If the code is outside the valid HTTP status range.
      */
     static isErrorCode(code) {
-        const inf = _group[String(code).charAt(0)];
-        if (!inf)
-            throw new Error(`Invalid http status code ${code}...`);
-        return inf.error;
+        if (!Number.isInteger(code) || code < 100 || code > 599) {
+            throw new RangeError(`Invalid HTTP status code: ${code}.`);
+        }
+        return code >= 400;
     }
 }
 exports.HttpStatus = HttpStatus;

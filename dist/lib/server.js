@@ -344,6 +344,13 @@ class CwServer {
     get version() {
         return server_core_1.appVersion;
     }
+    get isAPIMode() {
+        return this._isAPIMode;
+    }
+    get isDebug() {
+        var _a;
+        return (_a = this._config) === null || _a === void 0 ? void 0 : _a.isDebug;
+    }
     /**
      * Gets whether the server has finished initialization.
      *
@@ -480,6 +487,7 @@ class CwServer {
         this._nodeModuleregx =
             new RegExp(`${normalizedRoot.replace(/\/dist/i, "")}/node_modules/`, "i");
         this._userInteractive = false;
+        this._isAPIMode = process.env.DEFAULT_APP_MODE === "API";
         this.initilize();
         this._encryption =
             new ServerEncryption(this._config.encryptionKey);
@@ -1050,7 +1058,7 @@ function initilizeServer(appRoot, wwwName) {
             if (code < 0
                 || (typeof (transfer) === "boolean" && transfer === false)
                 || !http_status_1.HttpStatus.isErrorCode(code)) {
-                return void 0;
+                return;
             }
             return _server.transferRequest(ctx, code);
         },
@@ -1138,8 +1146,19 @@ function initilizeServer(appRoot, wwwName) {
                 const processHandler = (req, res, next, handler) => __awaiter(this, void 0, void 0, function* () {
                     const ctx = _server.createContext(req, res, next);
                     ctx.next = (code, transfer) => {
-                        if (!code || code === 200) {
+                        if (code === undefined || code === 200)
                             return;
+                        // Prevent duplicate responses after the headers have been sent.
+                        if (res.headersSent || res.writableEnded)
+                            return;
+                        // Normalize unsupported HTTP status codes to Internal Server Error.
+                        if (!http_status_1.HttpStatus.isValidCode(code))
+                            code = 500;
+                        // Suppress error-page rendering in production API mode.
+                        if (!_server.isDebug &&
+                            _server.isAPIMode &&
+                            http_status_1.HttpStatus.isErrorCode(code)) {
+                            return res.status(code).end();
                         }
                         return _process.render(code, ctx, next, transfer);
                     };

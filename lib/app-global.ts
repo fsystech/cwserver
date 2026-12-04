@@ -24,10 +24,43 @@
 declare global {
     namespace NodeJS {
         interface ProcessEnv {
+            /**
+             * Specifies the port on which the application server listens.
+             *
+             * The value is provided as a string and may require conversion
+             * to a numeric port, depending on the hosting environment.
+             */
             PORT?: string;
+
+            /**
+             * Specifies the application's script type.
+             *
+             * - `TS`: TypeScript.
+             * - `JS`: JavaScript.
+             */
             SCRIPT?: "TS" | 'JS';
+
+            /**
+             * Specifies the version of IISNode used by the hosting environment.
+             *
+             * This variable may be undefined when the application is hosted
+             * outside IISNode.
+             */
             IISNODE_VERSION?: string;
+
+            /**
+             * Specifies the name of the application configuration to load
+             * during initialization.
+             */
             APP_CONFIG_NAME?: string;
+
+            /**
+             * Specifies the default operating mode of the application.
+             *
+             * - `WEB`: Web application mode.
+             * - `API`: API service mode.
+             */
+            DEFAULT_APP_MODE?: "WEB" | "API";
 
             /**
              * Minimum response size, in bytes, required before HTTP response
