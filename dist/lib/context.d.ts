@@ -187,6 +187,22 @@ export interface IContext {
      */
     sendBadRequest(body?: Record<string, any> | string): void;
     /**
+     * Sends a JSON response based on the server's debug mode.
+     *
+     * When debug mode is enabled, the diagnostic payload is returned.
+     * Otherwise, the original payload is returned to prevent the
+     * exposure of internal diagnostic information.
+     *
+     * The response encoding is negotiated using the request's
+     * accepted encoding preferences.
+     *
+     * No response is sent if the current context has been disposed.
+     *
+     * @param debug The diagnostic payload returned in debug mode.
+     * @param original The standard payload returned when debug mode is disabled.
+     */
+    jsonIfDebug(debug: Record<string, string>, original: Record<string, any>): void;
+    /**
      * Records an error for the current request context.
      *
      * The error is forwarded to the server's error handling pipeline for
@@ -376,6 +392,22 @@ export declare class Context implements IContext {
      * @param body Object to serialize as JSON.
      */
     json(body: Record<string, any>): void;
+    /**
+     * Sends a JSON response based on the server's debug mode.
+     *
+     * When debug mode is enabled, the diagnostic payload is returned.
+     * Otherwise, the original payload is returned to prevent the
+     * exposure of internal diagnostic information.
+     *
+     * The response encoding is negotiated using the request's
+     * accepted encoding preferences.
+     *
+     * No response is sent if the current context has been disposed.
+     *
+     * @param debug The diagnostic payload returned in debug mode.
+     * @param original The standard payload returned when debug mode is disabled.
+     */
+    jsonIfDebug(debug: Record<string, string>, original: Record<string, any>): void;
     /**
      * Sends a Bad Request response with optional diagnostic information.
      *

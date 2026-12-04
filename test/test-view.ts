@@ -859,8 +859,11 @@ registerView(async (app: IApplication, controller: IController, server: ICwServe
 			ctx.req.session._obj.ipPart = olPart;
 			// @ts-ignore
 			_parseUserData(ctx.req.session);
-			if (ctx.session.loginId !== ctx.req.query.loginId) return ctx.next(401);
-			ctx.res.json(ctx.session.data); return ctx.next(200);
+			if (ctx.session.loginId !== ctx.req.query.loginId)
+				return ctx.next(401);
+			
+			ctx.jsonIfDebug(ctx.session.data, {});
+			return ctx.next(200);
 		})
 		.get('/signout', async (ctx: IContext, requestParam?: IRequestParam) => {
 			if (!ctx.session.isAuthenticated) {
