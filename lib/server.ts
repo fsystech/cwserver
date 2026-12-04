@@ -1567,7 +1567,7 @@ export class CwServer implements ICwServer {
         res.status(_code);
 
         if (text) {
-            res.type("text/plain").send(text);
+            res.type("text").send(text);
         } else {
             res.end();
         }

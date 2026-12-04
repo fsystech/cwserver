@@ -887,7 +887,7 @@ class CwServer {
         // Return a generic status response without exposing internal details.
         res.status(_code);
         if (text) {
-            res.type("text/plain").send(text);
+            res.type("text").send(text);
         }
         else {
             res.end();
