@@ -881,6 +881,11 @@ class CwServer {
             return;
         }
         status !== null && status !== void 0 ? status : (status = http_status_1.HttpStatus.getResInfo(path, 200));
+        if (!this.isDebug && this._isAPIMode && status.isErrorCode) {
+            // Return a generic Bad Request response for internal server errors.
+            ctx.res.status(status.code === 500 ? 400 : status.code).end();
+            return;
+        }
         if (!status.isErrorCode && typeof path !== "string") {
             throw new Error("Path should be string...");
         }
