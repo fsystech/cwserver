@@ -1158,7 +1158,8 @@ function initilizeServer(appRoot, wwwName) {
                         if (!_server.isDebug &&
                             _server.isAPIMode &&
                             http_status_1.HttpStatus.isErrorCode(code)) {
-                            return res.status(code).end();
+                            // Return a generic Bad Request response for internal server errors.
+                            return res.status(code === 500 ? 400 : code).end();
                         }
                         return _process.render(code, ctx, next, transfer);
                     };
