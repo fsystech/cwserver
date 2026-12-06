@@ -52,3 +52,4 @@ export { App, type IApplication, readAppVersion, appVersion } from './lib/server
 export type { IWsClientInfo, ICwSocketServer, ICwSocketInfo, IOSocket } from './lib/ws';
 export { type IFileInfoCacheHandler, FileInfoCacheHandler, FileDescription, type IFileDescription } from './lib/file-info';
 export { safeJsonStringify, normalizeFormPayload } from './lib/form-sanitize';
+export type { ICwDatabaseType } from './lib/db-type';
