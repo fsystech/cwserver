@@ -31,3 +31,4 @@ export type { IWsClientInfo, ICwSocketServer, ICwSocketInfo, IOSocket } from './
 export { type IFileInfoCacheHandler, FileInfoCacheHandler, FileDescription, type IFileDescription } from './lib/file-info';
 export { safeJsonStringify, normalizeFormPayload } from './lib/form-sanitize';
 export type { ICwDatabaseType } from './lib/db-type';
+export type { IServerConfig } from './lib/server';
