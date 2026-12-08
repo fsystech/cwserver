@@ -20,6 +20,7 @@
 // SOFTWARE.
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.safeJsonStringify = safeJsonStringify;
+exports.safeJsonParse = safeJsonParse;
 exports.normalizeFormPayload = normalizeFormPayload;
 // 11:55 PM 12/4/2026
 // by rajib chy
@@ -59,6 +60,25 @@ function safeJsonStringify(value) {
     }
     catch (_b) {
         return "";
+    }
+}
+/**
+ * Safely parses a JSON string while excluding
+ * property keys associated with prototype pollution.
+ *
+ * @param json The JSON string to parse.
+ * @returns The parsed value, or undefined if parsing fails.
+ */
+function safeJsonParse(json) {
+    try {
+        return JSON.parse(json, (key, value) => {
+            if (UNSAFE_PROPERTY_KEYS.has(key))
+                return undefined;
+            return value;
+        });
+    }
+    catch (_a) {
+        return undefined;
     }
 }
 /**
@@ -102,11 +122,18 @@ function _normalizeFormValue(value, sanitize) {
                 keep: true,
                 value: value.toString()
             };
-        case 'object':
+        case 'object': {
+            const serialized = safeJsonStringify(value);
+            if (!serialized)
+                return { keep: false };
+            const parsed = safeJsonParse(serialized);
+            if (parsed === undefined)
+                return { keep: false };
             return {
                 keep: true,
-                value: safeJsonStringify(value)
+                value: parsed
             };
+        }
         default:
             // Reject executable or unsupported value types.
             return { keep: false };
@@ -140,7 +167,7 @@ function _normalizeFormValue(value, sanitize) {
  * @returns The original object after normalization, allowing chaining.
  */
 function normalizeFormPayload(obj, sanitize = false) {
-    if (!obj || typeof obj !== 'object')
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj))
         return obj;
     for (const prop of Object.keys(obj)) {
         if (UNSAFE_PROPERTY_KEYS.has(prop)) {

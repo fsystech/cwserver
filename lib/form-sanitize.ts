@@ -66,6 +66,26 @@ export function safeJsonStringify(value: any): string {
 }
 
 /**
+ * Safely parses a JSON string while excluding
+ * property keys associated with prototype pollution.
+ *
+ * @param json The JSON string to parse.
+ * @returns The parsed value, or undefined if parsing fails.
+ */
+export function safeJsonParse<T = unknown>(json: string): T | undefined {
+    try {
+        return JSON.parse(json, (key, value) => {
+            if (UNSAFE_PROPERTY_KEYS.has(key))
+                return undefined;
+
+            return value;
+        }) as T;
+    } catch {
+        return undefined;
+    }
+}
+
+/**
  * Normalizes an individual form value into a transport-compatible
  * primitive value.
  *
@@ -115,11 +135,22 @@ function _normalizeFormValue(
                 value: value.toString()
             };
 
-        case 'object':
+        case 'object': {
+            const serialized = safeJsonStringify(value);
+
+            if (!serialized)
+                return { keep: false };
+
+            const parsed = safeJsonParse(serialized);
+
+            if (parsed === undefined)
+                return { keep: false };
+
             return {
                 keep: true,
-                value: safeJsonStringify(value)
+                value: parsed
             };
+        }
 
         default:
             // Reject executable or unsupported value types.
@@ -159,7 +190,7 @@ export function normalizeFormPayload(
     sanitize: boolean = false
 ): Record<string, any> {
 
-    if (!obj || typeof obj !== 'object')
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj))
         return obj;
 
     for (const prop of Object.keys(obj)) {

@@ -8,6 +8,14 @@
  */
 export declare function safeJsonStringify(value: any): string;
 /**
+ * Safely parses a JSON string while excluding
+ * property keys associated with prototype pollution.
+ *
+ * @param json The JSON string to parse.
+ * @returns The parsed value, or undefined if parsing fails.
+ */
+export declare function safeJsonParse<T = unknown>(json: string): T | undefined;
+/**
  * Normalizes a form payload for network transmission by removing
  * potentially unsafe property keys and converting unsupported values
  * into transport-compatible primitive representations.

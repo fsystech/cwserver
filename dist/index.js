@@ -55,7 +55,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.normalizeFormPayload = exports.safeJsonStringify = exports.FileDescription = exports.FileInfoCacheHandler = exports.appVersion = exports.readAppVersion = exports.App = exports.ServerEncryption = exports.SessionSecurity = exports.LogTime = exports.ShadowLogger = exports.Logger = exports.ConsoleColor = exports.getTrustProxy = exports.setTrustProxy = exports.parseIp = exports.getPeerIp = exports.getClientIp = exports.HttpStatusCode = exports.setMimeType = exports.getMimeType = exports.defaultHeaders = exports.getBodyParser = exports.createProjectTemplate = exports.Session = exports.wsClient = exports.socketInitilizer = exports.HttpMimeHandler = exports.registerView = exports.HttpCache = exports.Encryption = exports.initilizeServer = exports.Streamer = exports.parseCookie = exports.Util = exports.fsw = void 0;
+exports.safeJsonParse = exports.normalizeFormPayload = exports.safeJsonStringify = exports.FileDescription = exports.FileInfoCacheHandler = exports.appVersion = exports.readAppVersion = exports.App = exports.ServerEncryption = exports.SessionSecurity = exports.LogTime = exports.ShadowLogger = exports.Logger = exports.ConsoleColor = exports.getTrustProxy = exports.setTrustProxy = exports.parseIp = exports.getPeerIp = exports.getClientIp = exports.HttpStatusCode = exports.setMimeType = exports.getMimeType = exports.defaultHeaders = exports.getBodyParser = exports.createProjectTemplate = exports.Session = exports.wsClient = exports.socketInitilizer = exports.HttpMimeHandler = exports.registerView = exports.HttpCache = exports.Encryption = exports.initilizeServer = exports.Streamer = exports.parseCookie = exports.Util = exports.fsw = void 0;
 // 3:56 PM 5/9/2020
 // by rajib chy
 exports.fsw = __importStar(require("./lib/fsw"));
@@ -115,4 +115,5 @@ Object.defineProperty(exports, "FileDescription", { enumerable: true, get: funct
 var form_sanitize_1 = require("./lib/form-sanitize");
 Object.defineProperty(exports, "safeJsonStringify", { enumerable: true, get: function () { return form_sanitize_1.safeJsonStringify; } });
 Object.defineProperty(exports, "normalizeFormPayload", { enumerable: true, get: function () { return form_sanitize_1.normalizeFormPayload; } });
+Object.defineProperty(exports, "safeJsonParse", { enumerable: true, get: function () { return form_sanitize_1.safeJsonParse; } });
 //# sourceMappingURL=index.js.map
