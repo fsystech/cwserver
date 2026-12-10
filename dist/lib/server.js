@@ -510,7 +510,7 @@ class CwServer {
      * Pass `true` to enable or `false` to disable.
      */
     setSendAppInformation(ok) {
-        void ok;
+        // intentionally a no-op: application identification headers are never sent
     }
     /**
      * Creates the context object made available to view templates; the base implementation returns an

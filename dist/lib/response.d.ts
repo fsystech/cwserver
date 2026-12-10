@@ -313,7 +313,9 @@ export declare class Response extends ServerResponse implements IResponse {
     /**
      * Gets the HTTP status code set on this response.
      *
-     * @returns The status code, or 0 if none has been set.
+     * @returns The status code, or 200 (Node's default) if none has been set. Returning 0 here made
+     *   Node's implicit writeHead throw "Invalid status code: 0" for `res.end()` / `res.send()` calls
+     *   that did not set a status first.
      */
     get statusCode(): number;
     /**

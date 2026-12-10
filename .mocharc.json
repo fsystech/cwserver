@@ -1,0 +1,8 @@
+{
+  "require": ["ts-node/register", "test/support/env.ts"],
+  "spec": ["test/integration/**/*.spec.ts", "test/unit/**/*.spec.ts"],
+  "extension": ["ts"],
+  "sort": true,
+  "check-leaks": true,
+  "timeout": 10000
+}

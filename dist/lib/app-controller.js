@@ -300,8 +300,8 @@ class Controller {
                     return ctx.res.render(ctx, ctx.server.mapPath(ctx.req.path));
                 }
                 if (ctx.server.config.mimeType.indexOf(ctx.extension) > -1) {
-                    this.httpMimeHandler.renderAsync(ctx);
-                    return;
+                    // awaited so a failure reaches the caller instead of becoming an unhandled rejection
+                    return yield this.httpMimeHandler.renderAsync(ctx);
                 }
                 return ctx.next(404, true);
             }

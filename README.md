@@ -507,7 +507,7 @@ registerView(async (app, controller, server) => {
 
 `ICwSocketServer` offers `clients`, `isActiveSocket`, `exists`, `findByHash|Login|RoleId|Token`,
 `getClientByExceptHash|Login|Token`, `getOwners(group?)`, `getSocket`, `removeSocket` and `sendMsg`.
-See [`test/socket-client.ts`](test/socket-client.ts) for a complete example.
+See [`test/support/socket-client.ts`](test/support/socket-client.ts) for a complete example.
 
 ---
 
@@ -747,6 +747,17 @@ What changed:
 - **The "file not found" stat cache is bounded** (1 024 entries); random 404 URLs can no longer grow it forever.
 - **Fix:** compressed JSON responses keep the status code you set (`res.status(404).json(data, 'gzip')` used to be sent as `200`).
 
+### Bug fixes in this release
+
+| Area | Before | Now |
+| --- | --- | --- |
+| `res.statusCode` | Read as `0` when no status was set, so `res.end()` without `status()` and `ctx.sendBadRequest("text")` threw `Invalid status code: 0` | Defaults to `200`, like Node's `ServerResponse` |
+| `res.cookie()` | Silently dropped an existing `Set-Cookie` header that had been set as a plain string | Keeps it and appends the new cookie |
+| Router | The fast path compared the first segment case-sensitively, so `/U/9/z` missed a `/u/:id/*` route that the slow path would match | Case-insensitive throughout |
+| Template / static rendering | `controller` did not `await` `renderAsync`, so render errors escaped the request's error handling | Awaited; errors reach `ctx.transferError` |
+| `toResponseTime()` | Local time labelled `GMT`, with wrong day/month names (e.g. Sunday as `Mon`) | `Date.prototype.toUTCString()` — a valid RFC 7231 date |
+| `IBodyParser` typings | `saveAsAsync(dir)` existed at runtime but not on the interface | Declared |
+
 ---
 
 ## Public API
@@ -837,38 +848,71 @@ npm install
 
 npm run build        # clean dist + tsc
 npm run lint         # tslint
-npm run test:mocha   # run tests (ts-node)
-npm run test:cov     # tests with nyc coverage (text + html)
+npm test             # run the whole suite (mocha + ts-node)
+npm run test:cov     # same, with nyc coverage (text summary + html in ./coverage)
 ```
+
+The project compiles as CommonJS with `"module": "node16"` / `"moduleResolution": "node16"`, which
+works with TypeScript 5.x and 6.x (TypeScript 6 deprecates the old `"node"` resolution).
+Consumers can use `node16`, `nodenext` or `bundler` resolution.
 
 ---
 
 ## Test suite
 
 Tests live in [`test/`](test) and run with **mocha + ts-node**, using `expect` for assertions,
-`superagent` for HTTP calls and `socket.io-client` for sockets.
+`superagent` / `fetch` for HTTP calls and `socket.io-client` for sockets. All options are in
+[`.mocharc.json`](.mocharc.json) (`sort: true`, `check-leaks`, 10 s timeout), so plain `npx mocha`
+works. The run ends by itself — no `--exit` flag; a hanging run means a test left a server open.
 
-| File | Role |
-| --- | --- |
-| `test/env.ts` | Sets `NODE_ENV=test`, `TASK_TYPE=TEST`, `SCRIPT=TS` before the suite starts |
-| `test/module.spec.ts` | The main end-to-end suite — creates a project template, boots a real server and exercises it over HTTP |
-| `test/test-view.ts` | The views registered during the test run (upload, cookie, session, response, error and context endpoints) plus `shouldBeError` / `shouldNotError` helpers |
-| `test/socket-client.ts` | Socket.IO server-side client definitions (valid and deliberately invalid) |
+```
+test/
+├── support/                 # shared helpers, no tests
+│   ├── env.ts               # NODE_ENV=test, TASK_TYPE=TEST, SCRIPT=TS (loaded via .mocharc.json)
+│   ├── server.ts            # shared server state, HTTP helpers (http.get/post/…), withPatch, asProduction, retry
+│   ├── assert.ts            # shouldBeError / shouldNotError / expectThrow / expectReject
+│   ├── test-view.ts         # views registered for the run (upload, cookie, session, ctx API, error endpoints)
+│   └── socket-client.ts     # Socket.IO client definitions (valid and deliberately invalid)
+├── integration/             # one real server, booted once, exercised over HTTP — run in file order
+│   ├── 00-bootstrap.spec.ts        # project template, initilizeServer() errors, startup
+│   ├── 10-routing.spec.ts          # router, controller registration, sessions
+│   ├── 20-template.spec.ts         # GET + template engine (MEM/FILE cache, #extends, script blocks)
+│   ├── 30-bundler.spec.ts          # bundler caches and error cases
+│   ├── 40-body-parser.spec.ts      # json / urlencoded / multipart, async uploads
+│   ├── 50-static.spec.ts           # MIME, ETag/304, compression, virtual dirs, ranges, socket.io, echo
+│   ├── 60-response.spec.ts         # gzip/br, ctx API, error pages, production and API mode
+│   ├── 70-controller-reset.spec.ts
+│   ├── 80-server-utility.spec.ts   # config validation, logger, schema validator, fsw on the project
+│   └── 99-finalize.spec.ts         # shutdown and cleanup
+└── unit/                    # no shared server; each test builds what it needs
+    ├── core.spec.ts         # Util, app-static, Session, HttpCache, MIME, router, inject, exports
+    ├── server-core.spec.ts  # standalone App(): routing, events, listen/shutdown, env-driven settings
+    ├── security.spec.ts     # Encryption (GCM + legacy CBC), form sanitizing, client-IP / proxy trust
+    ├── multipart.spec.ts    # PostedFileInfo, MultipartDataReader, DataParser
+    └── fsw.spec.ts          # file-system helpers on temp dirs
+```
 
-`module.spec.ts` groups its tests as:
+Notes for contributors:
 
-`default-project-template` · `core` (initialisation errors, listen/shutdown) · `router` · `view` ·
-`session` · `get` · `template-engine` · `bundler` · `bundler-error` · `post` ·
-`multipart-body-parser` · `gzip-response` (gzip, brotli, streaming) · `mime-type` · `virtual-dir` ·
-`socket-io-implementation` · `echo` · `web-stream` · `error` · `controller-reset` · `utility`
-(session, config, logger) · `schema-validator` · `fsw` · `finalization`
+- **One server per process.** `initilizeServer()` can run only once, so all integration specs share
+  the server from `support/server.ts`. The numeric prefixes fix the order; add new HTTP tests to the
+  matching file instead of booting a second server.
+- **Changing config inside a test:** use `withPatch(target, patch, fn)` (or `asProduction` /
+  `withFullOptimization`). They restore the original values even when the test fails.
+- **Checking that an error really fires:** run with `DEBUG_THROW=1` and `shouldBeError` prints
+  every thrown message — handy to confirm that a test fails for the reason it claims to.
+
+Current coverage (`npm run test:cov`): **~97 % statements, ~93 % branches, ~99 % functions,
+~97 % lines** (255 tests). `lib/project-template.ts` and `lib/dicer.ts` are excluded in
+[`.nycrc`](.nycrc). Most of what is left uncovered is race guards (`ctx.isDisposed` after the client
+disconnected) and code that only runs under iisnode.
 
 ---
 
 ## Contributing
 
 Issues and pull requests are welcome at <https://github.com/fsystech/cwserver/issues>.
-Please run `npm run lint` and `npm run test:mocha` before opening a pull request.
+Please run `npm run lint` and `npm test` before opening a pull request, and add a test for every bug fix.
 
 ---
 

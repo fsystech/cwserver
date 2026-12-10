@@ -382,8 +382,8 @@ export class Controller implements IController {
             }
 
             if (ctx.server.config.mimeType.indexOf(ctx.extension) > -1) {
-                this.httpMimeHandler.renderAsync(ctx);
-                return;
+                // awaited so a failure reaches the caller instead of becoming an unhandled rejection
+                return await this.httpMimeHandler.renderAsync(ctx);
             }
 
             return ctx.next(404, true);

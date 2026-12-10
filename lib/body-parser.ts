@@ -128,6 +128,16 @@ export interface IBodyParser extends IDispose {
     saveAsSync(outdir: string): void;
 
     /**
+     * Asynchronously moves all uploaded files into the given directory, creating it if needed. Each file
+     * is saved under a UUID-prefixed copy of its original name, in parallel.
+     *
+     * @param outdir Destination directory path for the uploaded files.
+     * @returns A Promise that resolves once every file has been saved, and rejects on validation or file-system
+     *   errors.
+     */
+    saveAsAsync(outdir: string): Promise<void>;
+
+    /**
      * Sets the maximum allowed body size for URL-encoded, JSON and raw text requests. Throws an Error if
      * the value is not between 1 and the 20 MB default limit.
      *
@@ -433,7 +443,7 @@ class BodyParser implements IBodyParser {
      * @returns A Promise that resolves once every file has been saved, and rejects on validation or file-system
      *   errors.
      */
-    public async saveAsAsync(outdir: string) {
+    public async saveAsAsync(outdir: string): Promise<void> {
         this.validate(true);
 
         await fsw.mkdirAsyncx(outdir);

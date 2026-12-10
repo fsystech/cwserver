@@ -45,7 +45,8 @@ export function parseCookie(
     cook: undefined | string[] | string | { [x: string]: any; }
 ): Record<string, string> {
 
-    if (!cook) return {} as Record<string, string>;
+    if (!cook)
+        return {} as Record<string, string>;
 
     if (typeof cook === 'object' && !Array.isArray(cook))
         return cook as Record<string, string>;
@@ -64,12 +65,20 @@ export function parseCookie(
  * Invalid entries that do not contain an equals sign (`=`) are ignored.
  */
 function getCook(cooks: string[]): Record<string, string> {
-    const cookies: { [x: string]: any; } = {};
-    cooks.forEach((value) => {
+    const cookies: Record<string, string> = {};
+
+    for (const value of cooks) {
+
         const index = value.indexOf('=');
-        if (index < 0) return;
-        cookies[value.substring(0, index).trim()] = value.substring(index + 1).trim();
-    });
+
+        if (index < 0)
+            continue;
+
+        cookies[
+            value.substring(0, index).trim()
+        ] = value.substring(index + 1).trim();
+    }
+
     return cookies;
 }
 

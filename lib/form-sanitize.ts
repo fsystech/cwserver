@@ -54,7 +54,8 @@ export function safeJsonStringify(value: any): string {
             if (UNSAFE_PROPERTY_KEYS.has(key))
                 return undefined;
 
-            if (typeof val === 'bigint')
+            // tslint:disable-next-line: typeof-compare (tslint 5.x predates bigint)
+            if (typeof (val) === 'bigint')
                 return val.toString();
 
             return val;

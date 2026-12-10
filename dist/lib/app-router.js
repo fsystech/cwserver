@@ -204,6 +204,8 @@ function getRouteInfo(reqPath, handlerInfos, method) {
         reqPath = "/";
     // Only split if needed
     const reqParts = method === "ANY" ? null : reqPath.split("/");
+    // Route regexes are case-insensitive, so the fast-path segment check must be too.
+    const reqFirst = reqParts && reqParts.length > 1 ? reqParts[1].toLowerCase() : undefined;
     for (let i = 0; i < len; i++) {
         const layer = handlerInfos[i];
         const matcher = layer.routeMatcher;
@@ -219,7 +221,7 @@ function getRouteInfo(reqPath, handlerInfos, method) {
         if (reqParts && layer.pathArray && layer.pathArray.length > 1) {
             const first = layer.pathArray[1];
             if (first && first !== "*" && first.indexOf(":") < 0) {
-                if (reqParts[1] !== first)
+                if (reqFirst !== first.toLowerCase())
                     continue;
             }
         }

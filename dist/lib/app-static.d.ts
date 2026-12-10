@@ -176,8 +176,10 @@ export declare function toString(val: any): string;
  */
 export declare function toNumber(v: any): number;
 /**
- * Formats a timestamp as an HTTP-style date string in the form "Day, DD Mon YYYY HH:MM:SS GMT" using
- * local date parts.
+ * Formats a timestamp as an RFC 7231 HTTP-date ("Sun, 06 Nov 1994 08:49:37 GMT"), always in UTC.
+ *
+ * Earlier versions formatted local time but labelled it GMT (shifting Last-Modified / Expires by
+ * the server's UTC offset), printed Sunday as "Mon" and July as "July".
  *
  * @param timestamp Date or epoch milliseconds to format; defaults to the current time when omitted.
  * @returns The formatted date string.

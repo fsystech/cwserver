@@ -5,10 +5,15 @@
     "allowJs": false,
     "allowUnusedLabels": false,
     "declaration": true,
-    "module": "commonjs",
-    "moduleResolution": "node",
+    "module": "node16",
+    "moduleResolution": "node16",
+    "types": [
+      "node"
+    ],
     "target": "es6",
-    "lib": ["es6"],
+    "lib": [
+      "es6"
+    ],
     "noEmitOnError": true,
     "noImplicitAny": true,
     "noImplicitReturns": true,
@@ -17,13 +22,21 @@
     "sourceMap": true,
     "strict": true,
     "strictNullChecks": false,
-    "typeRoots": ["./node_modules/@types", "./lib"],
+    "typeRoots": [
+      "./node_modules/@types",
+      "./lib"
+    ],
     "outDir": "dist",
     "allowSyntheticDefaultImports": true /* Allow default imports from modules with no default export. This does not affect code emit, just typechecking. */,
     "esModuleInterop": true /* Enables emit interoperability between CommonJS and ES Modules via creation of namespace objects for all imports. Implies 'allowSyntheticDefaultImports'. */
   },
-  "lib": [ "ES6" ],
-  "include": [ "./lib", "./index.ts" ],
+  "lib": [
+    "ES6"
+  ],
+  "include": [
+    "./lib",
+    "./index.ts"
+  ],
   "exclude": [
     "test",
     "node_modules",

@@ -60,12 +60,12 @@ function parseCookie(cook) {
  */
 function getCook(cooks) {
     const cookies = {};
-    cooks.forEach((value) => {
+    for (const value of cooks) {
         const index = value.indexOf('=');
         if (index < 0)
-            return;
+            continue;
         cookies[value.substring(0, index).trim()] = value.substring(index + 1).trim();
-    });
+    }
     return cookies;
 }
 /**

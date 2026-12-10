@@ -421,7 +421,7 @@ export interface ICwServer {
      * @param res - The HTTP response instance.
      * @param code - The HTTP status code to send.
      */
-    sendApiStatusResponse(res: IResponse, code: number): void
+    sendApiStatusResponse(res: IResponse, code: number): void;
 }
 
 export type IViewHandler = (app: IApplication, controller: IController, server: ICwServer) => void;
@@ -1035,7 +1035,7 @@ export class CwServer implements ICwServer {
      * Pass `true` to enable or `false` to disable.
      */
     public setSendAppInformation(ok: boolean): void {
-        void ok;
+        // intentionally a no-op: application identification headers are never sent
     }
 
     /**
@@ -1608,7 +1608,6 @@ export class CwServer implements ICwServer {
         if (ctx.isDisposed) {
             return;
         }
-
 
         status ??= HttpStatus.getResInfo(path, 200);
 

@@ -169,23 +169,11 @@ function toNumber(v) {
         return 0;
     return parseFloat(v);
 }
-const MONTHS = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-    "July", "Aug", "Sep", "Oct", "Nov", "Dec"
-];
-const DAYS = [
-    "Mon", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"
-];
 /**
- * Left-pads a number below 10 with a zero.
+ * Formats a timestamp as an RFC 7231 HTTP-date ("Sun, 06 Nov 1994 08:49:37 GMT"), always in UTC.
  *
- * @param n Number to format.
- * @returns Two-digit string representation of the number (or the plain number string when 10 or more).
- */
-const pad2 = (n) => n < 10 ? `0${n}` : `${n}`;
-/**
- * Formats a timestamp as an HTTP-style date string in the form "Day, DD Mon YYYY HH:MM:SS GMT" using
- * local date parts.
+ * Earlier versions formatted local time but labelled it GMT (shifting Last-Modified / Expires by
+ * the server's UTC offset), printed Sunday as "Mon" and July as "July".
  *
  * @param timestamp Date or epoch milliseconds to format; defaults to the current time when omitted.
  * @returns The formatted date string.
@@ -196,8 +184,6 @@ function toResponseTime(timestamp) {
         : timestamp instanceof Date
             ? timestamp
             : new Date(timestamp);
-    const day = date.getDay();
-    const month = date.getMonth();
-    return `${DAYS[day === 0 ? 1 : day]}, ${pad2(date.getDate())} ${MONTHS[month]} ${date.getFullYear()} ${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())} GMT`;
+    return date.toUTCString();
 }
 //# sourceMappingURL=app-static.js.map

@@ -130,11 +130,13 @@ class Response extends node_http_1.ServerResponse {
     /**
      * Gets the HTTP status code set on this response.
      *
-     * @returns The status code, or 0 if none has been set.
+     * @returns The status code, or 200 (Node's default) if none has been set. Returning 0 here made
+     *   Node's implicit writeHead throw "Invalid status code: 0" for `res.end()` / `res.send()` calls
+     *   that did not set a status first.
      */
     // @ts-ignore
     get statusCode() {
-        return this._statusCode === undefined ? 0 : this._statusCode;
+        return this._statusCode === undefined ? 200 : this._statusCode;
     }
     /**
      * Sets the HTTP status code after validating it; throws an Error if the code is not a valid HTTP
@@ -397,10 +399,11 @@ class Response extends node_http_1.ServerResponse {
      */
     cookie(name, val, options) {
         const existing = this.getHeader('Set-Cookie');
-        this.setHeader('Set-Cookie', [
-            ...(Array.isArray(existing) ? existing : []),
-            createCookie(name, val, options)
-        ]);
+        // Keep cookies set earlier, whether they were stored as an array or a single string.
+        const previous = Array.isArray(existing)
+            ? existing
+            : existing !== undefined ? [String(existing)] : [];
+        this.setHeader('Set-Cookie', [...previous, createCookie(name, val, options)]);
         return this;
     }
     /**
