@@ -20,8 +20,7 @@
     "fileCache": true,
     "compression": true,
     "minCompressionSize": 0,
-    "tempPath": "/web/temp/cache/",
-    "reValidate": true
+    "tempPath": "/web/temp/cache/"
   },
   "cacheHeader": {
     "maxAge": "7d",

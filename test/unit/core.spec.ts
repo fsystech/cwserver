@@ -36,7 +36,7 @@ import { getRouteMatcher, getRouteInfo, ILayerInfo } from '../../lib/app-router'
 import { _mimeType, getMimeType, setMimeType, isValidExtension } from '../../lib/http-mime-types';
 import defaultHeaders from '../../lib/default-headers';
 import { FileInfoCacheHandler } from '../../lib/file-info';
-import { schemaValidate, IProperties } from '../../lib/schema-validator';
+import { schemaValidate, IProperties, Schema } from '../../lib/schema-validator';
 import { injectIncomingOutgoing } from '../../lib/inject';
 import { expectThrow } from '../support/assert';
 
@@ -368,6 +368,16 @@ describe("schema validator primitives", () => {
             expectThrow(() => schemaValidate("root", props, { ...valid(), ...patch }, false));
         }
     });
+
+    // Regression: the scaffolded www config carried `staticFile.reValidate`, which schema.json
+    // does not allow, so a project made by createProjectTemplate() refused to start.
+    for (const rel of ["www/config/app.config.json", "test/app.config.json"]) {
+        it(`the shipped project template config (${rel}) matches schema.json`, () => {
+            const file = path.resolve(__dirname, "..", "..", "dist", "project_template", rel);
+            const config = JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, ""));
+            Schema.Validate(config);
+        });
+    }
 });
 
 describe("public index", () => {

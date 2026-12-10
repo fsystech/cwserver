@@ -723,8 +723,63 @@ The callback style `errHandler` argument of the `fsw` wrappers is now optional.
 
 ## Performance notes
 
+### Current numbers
+
+Measured on 2026-12-10 with `autocannon` 8 (64 connections, 10 s per scenario after a 2 s warm-up), one
+Node.js process (v26.14), production config (`isDebug: false`, `useFullOptimization: true`), on an
+Intel Core i7-13700 (24 threads, 32 GB, Windows 11). The project was scaffolded by `createProjectTemplate()`.
+Each column is the mean of two runs, and the two builds were run alternately.
+
+| Scenario | Previous commit (`0898d34`) | This release | Change |
+| --- | ---: | ---: | ---: |
+| Template page (`/`, `#extends`) | 21 900 req/s | 22 300 req/s | +1.5 % |
+| Error page (404) | 28 900 req/s | 29 900 req/s | +3.6 % |
+| Static file (`/static/css/test-1.css`), no gzip | 33 900 req/s | 33 300 req/s | −1.8 % |
+| JSON response (≈ 14 KB, gzip) | 21 500 req/s | 21 800 req/s | +1.3 % |
+| `POST` JSON + body parser | 39 600 req/s | 40 000 req/s | +1.0 % |
+
+p99 latency was 3-6 ms in every scenario for both builds. The differences are within run-to-run noise
+(about ±3 %): the bug fixes in this release make no measurable difference to throughput, in either direction.
+
+> JSON responses smaller than `COMPRESSION_THRESHOLD` (8 KiB by default) are sent uncompressed even when
+> you pass `'gzip'`, so a gzip benchmark needs a payload above that size.
+
+<details>
+<summary>Per-run results and method</summary>
+
+Requests per second, with p99 latency in brackets. The runs are listed in the order they were made.
+Every run had 0 socket errors, and every response had the expected status (2xx, or 404 for the error-page
+scenario).
+
+| Scenario | Previous, run 1 | This release, run 1 | Previous, run 2 | This release, run 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Template page (`/`, `#extends`) | 21 832 (5 ms) | 22 268 (5 ms) | 22 056 (4 ms) | 22 283 (4 ms) |
+| Error page (404) | 28 703 (3 ms) | 30 036 (3 ms) | 29 003 (3 ms) | 29 733 (3 ms) |
+| Static file, no gzip | 33 779 (3 ms) | 33 491 (3 ms) | 33 956 (3 ms) | 33 014 (3 ms) |
+| JSON response, gzip | 21 338 (6 ms) | 21 888 (6 ms) | 21 698 (6 ms) | 21 709 (6 ms) |
+| `POST` JSON + body parser | 39 802 (3 ms) | 40 351 (3 ms) | 39 318 (3 ms) | 39 553 (3 ms) |
+
+How it was run:
+
+- Both builds are the compiled `dist/` output, loaded by the same `server.js` and serving the same project.
+  The only difference between runs is which `dist/index.js` gets loaded.
+- The project is the stock `createProjectTemplate()` output with `isDebug` set to `false`. One view adds
+  `GET /json-gzip` (`ctx.res.json(payload, 'gzip')`, 300 small objects, ≈ 14 KB raw, ≈ 1.5 KB gzipped) and
+  `POST /echo` (`getBodyParser()` → `parseAsync()` → `res.json(parser.getJson())`).
+- autocannon runs on the same machine as the server. Each build starts in a new process, and every scenario
+  gets 2 s at 8 connections to warm up, then 10 s at 64 connections.
+- Two earlier runs were thrown out. Right after a build was unpacked into a temp folder, its static-file and
+  gzip scenarios ran about 4× slower. The code was identical and a repeat run was normal again, so this was
+  the machine (most likely antivirus scanning the new files), not cwserver. To get stable numbers, do one
+  warm-up pass after copying a build.
+
+</details>
+
+### Earlier optimization pass
+
 Measured with `autocannon` (64 connections, 2 vCPU container, production config `isDebug: false`),
-before → after this release:
+before → after the optimization work. These figures come from a different machine, so don't compare
+them with the table above.
 
 | Scenario | Before | After |
 | --- | ---: | ---: |
@@ -757,6 +812,7 @@ What changed:
 | Template / static rendering | `controller` did not `await` `renderAsync`, so render errors escaped the request's error handling | Awaited; errors reach `ctx.transferError` |
 | `toResponseTime()` | Local time labelled `GMT`, with wrong day/month names (e.g. Sunday as `Mon`) | `Date.prototype.toUTCString()` — a valid RFC 7231 date |
 | `IBodyParser` typings | `saveAsAsync(dir)` existed at runtime but not on the interface | Declared |
+| Project template | The scaffolded `app.config.json` had `staticFile.reValidate`, which `schema.json` rejects, so a fresh `createProjectTemplate()` project would not start | Removed; a test now checks both shipped configs against the schema |
 
 ---
 
@@ -903,7 +959,7 @@ Notes for contributors:
   every thrown message — handy to confirm that a test fails for the reason it claims to.
 
 Current coverage (`npm run test:cov`): **~97 % statements, ~93 % branches, ~99 % functions,
-~97 % lines** (255 tests). `lib/project-template.ts` and `lib/dicer.ts` are excluded in
+~97 % lines** (257 tests). `lib/project-template.ts` and `lib/dicer.ts` are excluded in
 [`.nycrc`](.nycrc). Most of what is left uncovered is race guards (`ctx.isDisposed` after the client
 disconnected) and code that only runs under iisnode.
 
