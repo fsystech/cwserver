@@ -798,7 +798,17 @@ class BodyParser implements IBodyParser {
             "error", this.finalEvent("error", onReadEnd)
         );
 
-        this._req.pipe(this._multipartParser);
+        // A client that disconnects mid-upload never ends the request, so Dicer never
+        // finishes and parseAsync would wait forever. `complete` is false only when the
+        // body was cut off; a normal close after the whole body is ignored.
+        const req = this._req;
+        const onClose = this.finalEvent("close", onReadEnd);
+        req.once("close", (): void => {
+            if (req.complete || this._isDisposed) return;
+            onClose();
+        });
+
+        req.pipe(this._multipartParser);
     }
 
     /**

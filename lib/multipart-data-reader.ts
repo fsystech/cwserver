@@ -106,6 +106,16 @@ export class MultipartDataReader extends EventEmitter implements IMultipartDataR
             disposition: string = "", contentType: string = "",
             isFile: boolean = false;
 
+        let partError: Error | undefined;
+
+        // Dicer emits 'error' on a part when the body ends before the part does (a truncated
+        // upload) or its header is bad. With no listener Node throws it as an uncaught exception
+        // and the process exits. Dicer also emits the error on the parser, so BodyParser still
+        // rejects; here it only has to be caught.
+        stream.on("error", (err: Error): void => {
+            partError = err;
+        });
+
         stream.once("header", (header: object): void => {
 
             for (const [key, value] of Object.entries(header)) {
@@ -157,7 +167,7 @@ export class MultipartDataReader extends EventEmitter implements IMultipartDataR
                 }).on("end", () => {
                     this.emit("field", fieldName, body.data.toString());
                     body.dispose();
-                    this.emit("end");
+                    this.emit("end", partError);
                 });
 
                 return;
