@@ -25,12 +25,19 @@ import { isSea } from "node:sea";
 import * as _fs from "node:fs";
 import type {
     PathLike,
-    WriteStream,
-    WriteStreamOptions
+    WriteStream
 } from "node:fs";
 
 const _isSEA = isSea();
 
+/**
+ * Writable stream options inferred from the native filesystem API
+ * to maintain compatibility across different @types/node versions.
+ */
+type WriteStreamOptions = Exclude<
+    Parameters<typeof _fs.createWriteStream>[1],
+    string | undefined
+>;
 /**
  * Filesystem overrides for Node.js SEA compatibility.
  *

@@ -1,4 +1,10 @@
-import type { PathLike, WriteStream, WriteStreamOptions } from "node:fs";
+import * as _fs from "node:fs";
+import type { PathLike, WriteStream } from "node:fs";
+/**
+ * Writable stream options inferred from the native filesystem API
+ * to maintain compatibility across different @types/node versions.
+ */
+type WriteStreamOptions = Exclude<Parameters<typeof _fs.createWriteStream>[1], string | undefined>;
 /**
  * Creates a writable file stream with Node.js SEA compatibility.
  *
@@ -24,3 +30,4 @@ import type { PathLike, WriteStream, WriteStreamOptions } from "node:fs";
  * @see {@link _fs.createWriteStream}
  */
 export declare function createWriteStream(path: PathLike, options?: BufferEncoding | WriteStreamOptions): WriteStream;
+export {};
