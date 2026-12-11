@@ -24,6 +24,7 @@ import expect from 'expect';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
+import * as fsCompat from "../../lib/fs-compat";
 import { Util } from '../../lib/app-util';
 import { http, server, url, repoRoot } from '../support/server';
 import { expectType } from '../support/assert';
@@ -34,7 +35,7 @@ const person = { name: 'rajibs', occupation: 'kutukutu' };
 
 /** Writes `size` bytes of `chunk` (repeated) to `file`. */
 async function writeFile(file: string, size: number, chunk: () => Buffer): Promise<void> {
-    const writer = fs.createWriteStream(file);
+    const writer = fsCompat.createWriteStream(file);
     let written = 0;
     while (written < size) {
         const buff = chunk();

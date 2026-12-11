@@ -72,6 +72,7 @@ const _path = __importStar(require("node:path"));
 const node_stream_1 = require("node:stream");
 const node_util_1 = require("node:util");
 const destroy_1 = __importDefault(require("destroy"));
+const fsCompat = __importStar(require("./fs-compat"));
 const _mimeType = __importStar(require("./http-mime-types"));
 const http_cache_1 = require("./http-cache");
 const web_streamer_1 = require("./web-streamer");
@@ -239,7 +240,7 @@ class MimeHandler {
                 return;
             }
             const rstream = _fs.createReadStream(absPath);
-            const wstream = _fs.createWriteStream(cachePath);
+            const wstream = fsCompat.createWriteStream(cachePath);
             try {
                 yield pipelineAsync(rstream, app_util_1.Util.createGzip(), wstream);
                 if (ctx.isDisposed)

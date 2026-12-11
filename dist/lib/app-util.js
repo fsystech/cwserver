@@ -74,6 +74,7 @@ exports.generateRandomString = generateRandomString;
 const _fs = __importStar(require("node:fs"));
 const _path = __importStar(require("node:path"));
 const crypto = __importStar(require("node:crypto"));
+const fsCompat = __importStar(require("./fs-compat"));
 const node_stream_1 = require("node:stream");
 const destroy_1 = __importDefault(require("destroy"));
 const _zlib = __importStar(require("node:zlib"));
@@ -376,7 +377,7 @@ class Util {
                 ? _fs.createReadStream(absPath)
                 : node_stream_1.Readable.from(absPath);
             const gzip = Util.createGzip();
-            const wstream = _fs.createWriteStream(cachePath);
+            const wstream = fsCompat.createWriteStream(cachePath);
             try {
                 yield pipelineAsync(rstream, gzip, wstream);
             }

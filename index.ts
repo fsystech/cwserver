@@ -54,3 +54,4 @@ export { type IFileInfoCacheHandler, FileInfoCacheHandler, FileDescription, type
 export { safeJsonStringify, normalizeFormPayload, safeJsonParse } from './lib/form-sanitize';
 export type { ICwDatabaseType } from './lib/db-type';
 export type { IServerConfig } from './lib/server';
+export type { createWriteStream } from './lib/fs-compat';

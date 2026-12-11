@@ -56,13 +56,11 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.MultipartDataReader = void 0;
-// 10:11 PM 2/7/2026
-// by rajib chy
-const _fs = __importStar(require("node:fs"));
 const _path = __importStar(require("node:path"));
 const node_stream_1 = require("node:stream");
 const node_events_1 = require("node:events");
 const destroy_1 = __importDefault(require("destroy"));
+const fsCompat = __importStar(require("./fs-compat"));
 const app_util_1 = require("./app-util");
 const app_static_1 = require("./app-static");
 const posted_file_info_1 = require("./posted-file-info");
@@ -176,7 +174,7 @@ class MultipartDataReader extends node_events_1.EventEmitter {
                 }
                 const tempFile = fileInfo.getTempPath();
                 if (tempFile) {
-                    this._writeStream = (0, node_stream_1.pipeline)(stream, _fs.createWriteStream(tempFile, { flags: 'a' }), (err) => {
+                    this._writeStream = (0, node_stream_1.pipeline)(stream, fsCompat.createWriteStream(tempFile, { flags: 'a' }), (err) => {
                         this.destroy();
                         this.emit("end", err);
                     });

@@ -23,7 +23,7 @@
 import * as _fs from 'node:fs';
 import * as _path from 'node:path';
 import * as crypto from 'node:crypto';
-
+import * as fsCompat from "./fs-compat";
 import { pipeline, Readable } from 'node:stream';
 import type { IContext } from './context';
 import destroy from 'destroy';
@@ -368,7 +368,7 @@ export class Util {
             : Readable.from(absPath);
 
         const gzip = Util.createGzip();
-        const wstream = _fs.createWriteStream(cachePath);
+        const wstream = fsCompat.createWriteStream(cachePath);
 
         try {
 

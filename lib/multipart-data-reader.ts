@@ -25,6 +25,7 @@ import * as _path from 'node:path';
 import { pipeline } from 'node:stream';
 import { EventEmitter } from 'node:events';
 import destroy from 'destroy';
+import * as fsCompat from "./fs-compat";
 import { PartStream } from "./dicer";
 import { Util } from './app-util';
 import { BufferArray, type IBufferArray, type IDispose } from "./app-static";
@@ -193,7 +194,7 @@ export class MultipartDataReader extends EventEmitter implements IMultipartDataR
 
                 if (tempFile) {
 
-                    this._writeStream = pipeline(stream, _fs.createWriteStream(tempFile, { flags: 'a' }), (err: NodeJS.ErrnoException | null) => {
+                    this._writeStream = pipeline(stream, fsCompat.createWriteStream(tempFile, { flags: 'a' }), (err: NodeJS.ErrnoException | null) => {
                         this.destroy();
                         this.emit("end", err);
                     });

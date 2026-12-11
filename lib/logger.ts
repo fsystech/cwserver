@@ -472,7 +472,7 @@ export class Logger implements ILogger {
      * Flushes buffered data, closes the log file and disables further file writing, then disposes the
      * internal buffer.
      */
-    public dispose() {
+    public dispose(): void {
         if (this._fd > 0) {
             this.flush();
             _fs.closeSync(this._fd);

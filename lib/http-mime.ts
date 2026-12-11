@@ -26,6 +26,7 @@ import * as _zlib from 'node:zlib';
 import { pipeline } from 'node:stream';
 import { promisify } from "node:util";
 import destroy from 'destroy';
+import * as fsCompat from "./fs-compat";
 import * as _mimeType from './http-mime-types';
 import type { IContext } from './context';
 import { HttpCache } from './http-cache';
@@ -297,7 +298,7 @@ class MimeHandler {
         }
 
         const rstream: _fs.ReadStream = _fs.createReadStream(absPath);
-        const wstream: _fs.WriteStream = _fs.createWriteStream(cachePath);
+        const wstream: _fs.WriteStream = fsCompat.createWriteStream(cachePath);
 
         try {
 

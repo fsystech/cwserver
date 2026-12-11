@@ -191,22 +191,7 @@ node server www
 
 ## How it fits together
 
-```
-                     ┌──────────── initilizeServer(appRoot, wwwName) ────────────┐
-                     │  reads  <wwwName>/config/app.config.json  (validated)     │
-                     └──────────────────────────────┬────────────────────────────┘
-                                                    │  initAsync()
-                                                    ▼
- HTTP request ─▶ App (server-core)
-                   1. prerequisites()  ── global pre-handlers
-                   2. use(route, …)    ── raw routes / virtual directories / bundler
-                   3. use(handler)     ── final middleware ──▶ Context ──▶ Controller
-                                                                          ├─ exact get/post/any
-                                                                          ├─ param & wildcard routes
-                                                                          ├─ static MIME files
-                                                                          ├─ template files (html, jsx…)
-                                                                          └─ default document → 404
-```
+![CWSERVER Request Routing Pipeline](https://raw.githubusercontent.com/fsystech/cwserver/master/CWSERVER%20Request%20Routing%20Pipeline.png)
 
 - **`App()`** (`lib/server-core.ts`) is the low-level HTTP application: prerequisites → routes → middlewares, plus the `request-begain`, `response-end`, `error` and `shutdown` events.
 - **`CwServer`** (`lib/server.ts`) loads and validates the config, creates the logger, encryption, sessions and per-request `IContext`.
