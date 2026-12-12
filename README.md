@@ -290,7 +290,9 @@ controller.post('/upload', async (ctx) => {
     const saveDir = server.mapPath('/upload/data/');
 
     const parser = getBodyParser(ctx.req, tempDir);   // tempDir is used for multipart files
-    parser.setMaxBuffLength(1024 * 1024 * 20);        // optional limit (> 0)
+    parser.setMaxBuffLength(1024 * 1024 * 20);        // json / urlencoded / text, and each multipart text field (default 20 MB)
+    parser.setMaxUploadSize(1024 * 1024 * 50);        // whole multipart request (default 100 MB)
+    parser.setMaxFileSize(1024 * 1024 * 10);          // each uploaded file (default: only the upload limit)
 
     try {
         await parser.parseAsync();
@@ -317,7 +319,9 @@ controller.post('/upload', async (ctx) => {
 - Parsing: `parse(cb)`, `parseAsync()`, `parseSync()` (promise)
 - Results: `getJson()`, `getData()` (raw text), `getUploadFileInfo()`
 - Files: `getFiles(cb)` (non-blocking), `getFilesSync(cb)`, `getFilesAsync(fn)`, `saveAs(dir, cb, onError)`, `saveAsSync(dir)`
-- Control: `skipFile = (file) => boolean` to skip/redirect individual uploads, `setMaxBuffLength(n)`
+- Control: `skipFile = (file) => boolean` to skip/redirect individual uploads, `setMaxBuffLength(n)`,
+  `setMaxUploadSize(n)`, `setMaxFileSize(n)`. A request over a limit rejects `parseAsync()`; a file over its
+  limit stops being written and the parts after it are skipped.
 
 Posted files (`IPostedFileInfo`) expose `getFileName()`, `read()` / `readSync()`, `saveAsSync(path)`, `changePath(path)` and `dispose()`.
 
@@ -481,7 +485,8 @@ client.on('getClient', (me, session, wsServer, server) => {
 });
 client.on('connected',    (me, wsServer) => me.sendMsg('on-connected', { token: me.token }));
 client.on('disConnected', (me, wsServer) => { /* cleanup */ });
-// optional: veto a connection
+// required: return true to accept a connection; false, nothing or a throw refuses it
+// (the client gets a connect_error "Connection refused")
 client.on('beforeInitiateConnection', (session, socket) => session.isAuthenticated);
 
 registerView(async (app, controller, server) => {
@@ -672,7 +677,7 @@ const fromClient = server.encryption.decryptUri(req.query.token, false);  // new
 6. **Configure proxy trust** to match your deployment (above). Do not use `req.ip` or `req.isLocal` as
    the only check for anything sensitive.
 7. **Validate and authorize every request.** Check `ctx.session.isAuthenticated` / `isInRole()` in each
-   protected route, validate bodies (`schemaValidate`) and limit upload size with `setMaxBuffLength()`.
+   protected route, validate bodies (`schemaValidate`) and limit body and upload size with `setMaxBuffLength()`, `setMaxUploadSize()` and `setMaxFileSize()`.
 8. **Never build file paths from user input.** Do not use `file.getFileName()`, query values or route
    params in paths without reducing them to a safe name first.
 9. **Escape output.** Never write raw user input into HTML; escape it in templates.

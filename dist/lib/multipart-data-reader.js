@@ -78,6 +78,8 @@ class MultipartDataReader extends node_events_1.EventEmitter {
      */
     constructor() {
         super();
+        this._ended = false;
+        this._aborted = false;
         this._isDisposed = false;
         this._forceExit = false;
     }
@@ -96,7 +98,31 @@ class MultipartDataReader extends node_events_1.EventEmitter {
      */
     exit(reason) {
         this._forceExit = true;
-        this.emit("end", new Error(reason));
+        this.end(new Error(reason));
+    }
+    /**
+     * Emits 'end' once; later calls are ignored.
+     *
+     * @param err Optional error the part ended with.
+     */
+    end(err) {
+        if (this._ended)
+            return;
+        this._ended = true;
+        this.emit("end", err || undefined);
+    }
+    /**
+     * Stops an unfinished part because another part of the request failed: a file stops being written,
+     * a field is not emitted, and the rest of the part is drained. Ends without an error of its own.
+     * Does nothing once the part has ended.
+     */
+    abort() {
+        if (this._ended || this._aborted)
+            return;
+        this._aborted = true;
+        if (this._limiter && !this._limiter.destroyed) {
+            this._limiter.destroy(new AbortError());
+        }
     }
     /**
      * Default hook deciding whether to skip an uploaded file; it never skips. DataParser may replace it.
@@ -114,8 +140,12 @@ class MultipartDataReader extends node_events_1.EventEmitter {
      *
      * @param stream The multipart part stream to read.
      * @param tempDir Directory where uploaded file contents are written temporarily.
+     * @param limits Optional size limits. A file or field over its limit ends the part with an error and a
+     *   forced exit; the rest of the part is drained, not stored.
      */
-    read(stream, tempDir) {
+    read(stream, tempDir, limits = {}) {
+        const maxFileSize = _limit(limits.maxFileSize);
+        const maxFieldSize = _limit(limits.maxFieldSize);
         let fieldName = "", fileName = "", disposition = "", contentType = "", isFile = false;
         let partError;
         // Dicer emits 'error' on a part when the body ends before the part does (a truncated
@@ -156,28 +186,59 @@ class MultipartDataReader extends node_events_1.EventEmitter {
             }
             if (!isFile) {
                 const body = new app_static_1.BufferArray();
+                let size = 0, tooLarge = false;
                 stream.on("data", (chunk) => {
+                    if (tooLarge || this._aborted)
+                        return; // keep draining, store nothing
+                    size += typeof chunk === "string" ? Buffer.byteLength(chunk) : chunk.length;
+                    if (size > maxFieldSize) {
+                        tooLarge = true;
+                        body.dispose();
+                        return this.exit(`Multipart field "${fieldName}" exceeds the max field size of ${maxFieldSize} bytes.`);
+                    }
                     body.push(chunk);
                 }).on("end", () => {
+                    if (tooLarge)
+                        return;
+                    if (this._aborted) {
+                        body.dispose();
+                        return this.end();
+                    }
                     this.emit("field", fieldName, body.data.toString());
                     body.dispose();
-                    this.emit("end", partError);
+                    this.end(partError);
                 });
                 return;
             }
             if (contentType.length > 0) {
                 const fileInfo = new posted_file_info_1.PostedFileInfo(disposition, fieldName.replace(/"/gi, ""), fileName.replace(/"/gi, ""), contentType.replace(/"/gi, ""), _path.resolve(`${tempDir}/${app_util_1.Util.UUID()}.temp`));
-                if (this.skipFile(fileInfo)) {
+                if (this._aborted || this.skipFile(fileInfo)) {
                     stream.resume();
-                    this.emit("end");
+                    this.end();
                     return;
                 }
                 const tempFile = fileInfo.getTempPath();
                 if (tempFile) {
-                    this._writeStream = (0, node_stream_1.pipeline)(stream, fsCompat.createWriteStream(tempFile, { flags: 'a' }), (err) => {
+                    // The part is piped (not pipeline'd) into the limiter so that a size error never
+                    // destroys the part stream: Dicer waits for every part to end, and a destroyed
+                    // part would stall the whole request. On error the part is unpiped and drained.
+                    const limiter = _sizeLimiter(maxFileSize, fileInfo.getFileName());
+                    this._limiter = limiter;
+                    this._writeStream = (0, node_stream_1.pipeline)(limiter, fsCompat.createWriteStream(tempFile, { flags: 'a' }), (err) => {
                         this.destroy();
-                        this.emit("end", err);
+                        if (err) {
+                            stream.unpipe(limiter);
+                            if (err instanceof FileSizeError) {
+                                this._forceExit = true;
+                            }
+                            stream.resume();
+                        }
+                        this.end(err instanceof AbortError ? undefined : err);
                     });
+                    stream.once("error", (err) => {
+                        limiter.destroy(err);
+                    });
+                    stream.pipe(limiter);
                     this.emit("file", fileInfo);
                 }
             }
@@ -196,10 +257,45 @@ class MultipartDataReader extends node_events_1.EventEmitter {
         this.removeAllListeners();
         this.destroy();
         this._writeStream = null;
+        this._limiter = undefined;
         this._forceExit = null;
     }
 }
 exports.MultipartDataReader = MultipartDataReader;
+/** Raised when an uploaded file goes over the max file size. */
+class FileSizeError extends Error {
+}
+/** Used to stop a file whose request already failed on another part. */
+class AbortError extends Error {
+}
+/**
+ * Turns an optional limit into a number of bytes; missing, non-finite or non-positive means no limit.
+ *
+ * @param value The configured limit.
+ * @returns The limit, or Infinity for none.
+ */
+function _limit(value) {
+    return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : Infinity;
+}
+/**
+ * Creates a pass-through stream that fails with a FileSizeError once more than `max` bytes went through.
+ *
+ * @param max Largest allowed number of bytes.
+ * @param fileName Name of the file, for the error message.
+ * @returns The limiting transform stream.
+ */
+function _sizeLimiter(max, fileName) {
+    let size = 0;
+    return new node_stream_1.Transform({
+        transform(chunk, _encoding, callback) {
+            size += chunk.length;
+            if (size > max) {
+                return callback(new FileSizeError(`Uploaded file "${fileName}" exceeds the max file size of ${max} bytes.`));
+            }
+            callback(null, chunk);
+        }
+    });
+}
 /**
  * Returns the text between the first occurrence of one separator and the next occurrence of another.
  *

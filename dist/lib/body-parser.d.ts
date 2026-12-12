@@ -74,6 +74,23 @@ export interface IBodyParser extends IDispose {
      */
     setMaxBuffLength(length: number): IBodyParser;
     /**
+     * Sets the maximum allowed size of a whole multipart request (all files and fields together, as
+     * given by content-length and counted while reading). Defaults to 100 MB. Throws an Error if the value
+     * is not a positive finite number.
+     *
+     * @param length Maximum multipart body size in bytes.
+     * @returns This parser instance, for chaining.
+     */
+    setMaxUploadSize(length: number): IBodyParser;
+    /**
+     * Sets the maximum allowed size of one uploaded file. By default only the multipart request limit
+     * applies. Throws an Error if the value is not a positive finite number.
+     *
+     * @param length Maximum file size in bytes.
+     * @returns This parser instance, for chaining.
+     */
+    setMaxFileSize(length: number): IBodyParser;
+    /**
      * Callback-style wrapper around saveAsAsync that saves all uploaded files to a directory.
      *
      * @param outdir Destination directory path for the uploaded files.
@@ -146,6 +163,9 @@ export interface IBodyParser extends IDispose {
 /**
  * Parses a URL-encoded request body buffer into a flat key/value object, decoding keys and values.
  * Pairs with an empty value are skipped.
+ *
+ * URLSearchParams already does the whole application/x-www-form-urlencoded decoding (`+` to space and
+ * percent-escapes, malformed escapes kept as-is), so its keys and values are used exactly once-decoded.
  *
  * @param buff Buffer holding the application/x-www-form-urlencoded body, decoded as UTF-8.
  * @returns An object mapping each decoded key to its decoded non-empty value.

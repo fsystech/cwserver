@@ -368,11 +368,21 @@ class CwSocketServer implements ICwSocketServer {
         if (!this._server.config.socketPath) {
             this._server.config.socketPath = io._path;
         }
+        // Every path must call next(): a handshake that is never settled stays open and holds
+        // its resources. Anything but a true result from the hook (false, nothing, a throw)
+        // refuses the connection; socket.io sends the client a connect_error and closes it.
         io.use((socket: IOSocket, next: (err?: any) => void): void => {
-            socket.request.session = this._server.parseSession(socket.request.headers, socket.request.headers.cookie);
-            if (this._wsClients.beforeInitiateConnection(socket.request.session, socket)) {
+            let allowed: boolean | void;
+            try {
+                socket.request.session = this._server.parseSession(socket.request.headers, socket.request.headers.cookie);
+                allowed = this._wsClients.beforeInitiateConnection(socket.request.session, socket);
+            } catch (e) {
+                return next(new Error("Connection refused"));
+            }
+            if (allowed) {
                 return next();
             }
+            return next(new Error("Connection refused"));
         });
         return io.on("connect", (socket: IOSocket): void => {
             this.connected = socket.connected;

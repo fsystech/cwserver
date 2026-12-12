@@ -147,6 +147,25 @@ export interface IBodyParser extends IDispose {
     setMaxBuffLength(length: number): IBodyParser;
 
     /**
+     * Sets the maximum allowed size of a whole multipart request (all files and fields together, as
+     * given by content-length and counted while reading). Defaults to 100 MB. Throws an Error if the value
+     * is not a positive finite number.
+     *
+     * @param length Maximum multipart body size in bytes.
+     * @returns This parser instance, for chaining.
+     */
+    setMaxUploadSize(length: number): IBodyParser;
+
+    /**
+     * Sets the maximum allowed size of one uploaded file. By default only the multipart request limit
+     * applies. Throws an Error if the value is not a positive finite number.
+     *
+     * @param length Maximum file size in bytes.
+     * @returns This parser instance, for chaining.
+     */
+    setMaxFileSize(length: number): IBodyParser;
+
+    /**
      * Callback-style wrapper around saveAsAsync that saves all uploaded files to a directory.
      *
      * @param outdir Destination directory path for the uploaded files.
@@ -253,18 +272,11 @@ enum ContentType {
 const RE_BOUNDARY: RegExp = /^multipart\/.+?(?:; boundary=(?:(?:"(.+)")|(?:([^\s]+))))$/i;
 
 /**
- * Decodes a URL-encoded component after converting plus signs to spaces.
- *
- * @param str The URL-encoded string to decode.
- * @returns The decoded string. Throws URIError if the input contains malformed percent-encoding.
- */
-function decode(str: string): string {
-    return decodeURIComponent(str.replace(/\+/g, ' '));
-}
-
-/**
  * Parses a URL-encoded request body buffer into a flat key/value object, decoding keys and values.
  * Pairs with an empty value are skipped.
+ *
+ * URLSearchParams already does the whole application/x-www-form-urlencoded decoding (`+` to space and
+ * percent-escapes, malformed escapes kept as-is), so its keys and values are used exactly once-decoded.
  *
  * @param buff Buffer holding the application/x-www-form-urlencoded body, decoded as UTF-8.
  * @returns An object mapping each decoded key to its decoded non-empty value.
@@ -278,12 +290,24 @@ export function decodeBodyBuffer(buff: Buffer): Record<string, string> {
             // &p=10&a
             continue;
         }
-        outObj[decode(key)] = decode(value);
+        outObj[key] = value;
     }
     return outObj;
 }
 
 const MaxBuffLength: number = 1024 * 1024 * 20; // (20mb)
+const MaxUploadSize: number = 1024 * 1024 * 100; // (100mb)
+
+/**
+ * Checks that a size limit is a positive finite number. Throws an Error otherwise.
+ *
+ * @param length The limit to check.
+ * @param name Name of the limit, for the error message.
+ */
+function assertLimit(length: number, name: string): void {
+    if (typeof length !== "number" || !Number.isFinite(length) || length <= 0)
+        throw new Error(`${name} should be a positive number of bytes`);
+}
 
 class BodyParser implements IBodyParser {
     private _contentType: string;
@@ -296,6 +320,9 @@ class BodyParser implements IBodyParser {
     private _part: number[];
     private _multipartParser?: Dicer;
     private _maxBuffLength: number;
+    private _maxUploadSize: number = MaxUploadSize;
+    private _maxFileSize: number = 0; // 0 = only the upload limit applies
+    private _partListener?: (stream: PartStream) => void;
     public skipFile?: (fileInfo: IPostedFileInfo) => boolean;
     /**
      * Creates a body parser for a request, detecting the content type (multipart, URL-encoded, JSON or raw
@@ -347,6 +374,32 @@ class BodyParser implements IBodyParser {
         if (length > MaxBuffLength || length <= 0)
             throw new Error(`Max buff length should be between ${MaxBuffLength} and non zero`);
         this._maxBuffLength = length;
+        return this;
+    }
+
+    /**
+     * Sets the maximum allowed size of a whole multipart request. Throws an Error if the value is not a
+     * positive finite number.
+     *
+     * @param length Maximum multipart body size in bytes.
+     * @returns This parser instance, for chaining.
+     */
+    public setMaxUploadSize(length: number): IBodyParser {
+        assertLimit(length, "Max upload size");
+        this._maxUploadSize = length;
+        return this;
+    }
+
+    /**
+     * Sets the maximum allowed size of one uploaded file. Throws an Error if the value is not a positive
+     * finite number.
+     *
+     * @param length Maximum file size in bytes.
+     * @returns This parser instance, for chaining.
+     */
+    public setMaxFileSize(length: number): IBodyParser {
+        assertLimit(length, "Max file size");
+        this._maxFileSize = length;
         return this;
     }
 
@@ -602,9 +655,10 @@ class BodyParser implements IBodyParser {
             this._parser.body
         );
 
-        Util.extend(
-            outObj, this._parser.getMultipartBody()
-        );
+        // Multipart fields are stored URL-encoded (for getData()); hand them back decoded.
+        for (const [key, value] of Object.entries(this._parser.getMultipartBody())) {
+            outObj[key] = decodeURIComponent(value);
+        }
 
         if (normalize) {
             return normalizeFormPayload(outObj);
@@ -692,11 +746,15 @@ class BodyParser implements IBodyParser {
                     this._part.length = 0;
                     this.skipPart(stream);
 
-                    if (this._multipartParser) {
+                    // Remove the listener that was actually registered (not the factory), so the
+                    // parts that follow are drained instead of still being written to disk.
+                    if (this._multipartParser && this._partListener) {
 
                         this._multipartParser.removeListener(
-                            'part', this.onPart
+                            'part', this._partListener
                         );
+
+                        this._partListener = undefined;
 
                         this._multipartParser.on(
                             "part", this.skipPart
@@ -740,7 +798,15 @@ class BodyParser implements IBodyParser {
      *
      * @param onReadEnd Callback invoked with an Error on failure or with no arguments when reading completes.
      */
-    private _read(onReadEnd: (err?: Error) => void): void {
+    private _read(callback: (err?: Error) => void): void {
+        // Several sources (finish, error, close, a size overflow) can end the read; report only the first.
+        let reported: boolean = false;
+        const onReadEnd = (err?: Error): void => {
+            if (reported) return;
+            reported = true;
+            return callback(err);
+        };
+
         if (this._isDisposed)
             return onReadEnd(new Error("BodyParser is disposed state"));
 
@@ -750,29 +816,48 @@ class BodyParser implements IBodyParser {
             ));
         }
 
-        if (
+        const isBuffered: boolean =
             this._contentTypeEnum === ContentType.APP_JSON ||
             this._contentTypeEnum === ContentType.URL_ENCODE ||
-            this._contentTypeEnum === ContentType.RAW_TEXT
-        ) {
-            if (this._contentLength > this._maxBuffLength) {
-                return process.nextTick(() => onReadEnd(
-                    new Error(`Max buff length max:${this._maxBuffLength} > req:${this._contentLength} exceed for contentent type ${this._contentType}`))
-                );
-            }
+            this._contentTypeEnum === ContentType.RAW_TEXT;
+
+        // Buffered bodies live in memory, multipart bodies go to disk: each has its own limit.
+        const maxLength: number = isBuffered ? this._maxBuffLength : this._maxUploadSize;
+
+        if (this._contentLength > maxLength) {
+            return process.nextTick(() => onReadEnd(
+                new Error(isBuffered
+                    ? `Max buff length max:${maxLength} > req:${this._contentLength} exceed for contentent type ${this._contentType}`
+                    : `Max upload size max:${maxLength} > req:${this._contentLength} exceed for contentent type ${this._contentType}`)
+            ));
         }
 
-        if (
-            this._contentTypeEnum === ContentType.URL_ENCODE ||
-            this._contentTypeEnum === ContentType.APP_JSON ||
-            this._contentTypeEnum === ContentType.RAW_TEXT
-        ) {
+        // content-length was checked above; also count the bytes really received, in case a request
+        // stream delivers more than it announced.
+        let received: number = 0;
+        const overflows = (chunk: Buffer | string): boolean => {
+            received += typeof chunk === "string" ? Buffer.byteLength(chunk) : chunk.length;
+            return received > maxLength;
+        };
+        const overflowError = (): Error =>
+            new Error(`Request body exceeds the max length of ${maxLength} bytes for content type ${this._contentType}`);
+
+        if (isBuffered) {
+            let overflowed: boolean = false;
+
             this._req.on("data", (chunk: any): void => {
+                if (overflowed || this._isDisposed) return;
+                if (overflows(chunk)) {
+                    overflowed = true;
+                    this._isReadEnd = true; // lets dispose() release the buffered data
+                    return onReadEnd(overflowError());
+                }
                 this._parser.onRawData(chunk);
             });
 
             this._req.on("end", () => {
                 this._isReadEnd = true;
+                if (overflowed) return;
                 return onReadEnd();
             });
 
@@ -795,8 +880,16 @@ class BodyParser implements IBodyParser {
             boundary: match[1] || match[2]
         });
 
+        this._parser.limits = {
+            maxFileSize: this._maxFileSize > 0 ? this._maxFileSize : this._maxUploadSize,
+            // Text fields are held in memory, like buffered bodies.
+            maxFieldSize: this._maxBuffLength
+        };
+
+        this._partListener = this.onPart(onReadEnd);
+
         this._multipartParser.on(
-            "part", this.onPart(onReadEnd)
+            "part", this._partListener
         );
 
         this._multipartParser.on("finish", (): void => {
@@ -817,6 +910,23 @@ class BodyParser implements IBodyParser {
             if (req.complete || this._isDisposed) return;
             onClose();
         });
+
+        // Stop feeding the multipart parser (and so the temp files) once the body is over the limit.
+        const onData = (chunk: Buffer | string): void => {
+            if (this._isDisposed) {
+                req.removeListener("data", onData);
+                return;
+            }
+            if (!overflows(chunk)) return;
+            req.removeListener("data", onData);
+            if (this._multipartParser) {
+                req.unpipe(this._multipartParser);
+            }
+            this._isReadEnd = true;
+            this._part.length = 0;
+            onReadEnd(overflowError());
+        };
+        req.on("data", onData);
 
         req.pipe(this._multipartParser);
     }

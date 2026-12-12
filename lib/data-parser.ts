@@ -24,9 +24,11 @@
 import { PartStream } from "./dicer";
 import type { IPostedFileInfo } from "./posted-file-info";
 import { BufferArray, type IBufferArray, type IDispose } from "./app-static";
-import { type IMultipartDataReader, MultipartDataReader } from "./multipart-data-reader";
+import { type IMultipartDataReader, type MultipartLimits, MultipartDataReader } from "./multipart-data-reader";
 
 export interface IDataParser extends IDispose {
+    /** Size limits applied to each multipart part. */
+    limits: MultipartLimits;
     readonly files: IPostedFileInfo[];
     readonly body: Buffer;
     onRawData(buff: Buffer | string): void;
@@ -48,6 +50,7 @@ export class DataParser implements IDataParser {
     private _errors: (Error | NodeJS.ErrnoException)[];
     private _tempDir: string;
     private _readers: IMultipartDataReader[];
+    public limits: MultipartLimits = {};
 
     /**
      * Gets the files uploaded in the multipart request.
@@ -170,11 +173,17 @@ export class DataParser implements IDataParser {
             if (err) {
                 this._errors.push(err);
             }
+            if (reader.forceExit) {
+                // The request has failed: parts still in flight stop writing too.
+                for (const other of this._readers) {
+                    if (other !== reader) other.abort();
+                }
+            }
             next(reader.forceExit);
             return reader.dispose();
         });
 
-        reader.read(stream, this._tempDir);
+        reader.read(stream, this._tempDir, this.limits);
 
         this._readers.push(reader);
     }

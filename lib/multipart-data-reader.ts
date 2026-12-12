@@ -22,7 +22,7 @@
 // by rajib chy
 import * as _fs from 'node:fs';
 import * as _path from 'node:path';
-import { pipeline } from 'node:stream';
+import { pipeline, Transform, type TransformCallback } from 'node:stream';
 import { EventEmitter } from 'node:events';
 import destroy from 'destroy';
 import * as fsCompat from "./fs-compat";
@@ -31,10 +31,19 @@ import { Util } from './app-util';
 import { BufferArray, type IBufferArray, type IDispose } from "./app-static";
 import { type IPostedFileInfo, PostedFileInfo } from "./posted-file-info";
 
+/** Size limits applied to one multipart part. A missing or non-positive value means no limit. */
+export type MultipartLimits = {
+    /** Largest number of bytes one uploaded file may have. */
+    maxFileSize?: number;
+    /** Largest number of bytes one text field may have (fields are held in memory). */
+    maxFieldSize?: number;
+};
+
 export interface IMultipartDataReader extends IDispose {
     readonly forceExit: boolean;
     skipFile(fileInfo: IPostedFileInfo): boolean;
-    read(stream: PartStream, tempDir: string): void;
+    read(stream: PartStream, tempDir: string, limits?: MultipartLimits): void;
+    abort(): void;
     on(ev: "field", handler: (key: string, buff: string) => void): IMultipartDataReader;
     on(ev: "file", handler: (file: IPostedFileInfo) => void): IMultipartDataReader;
     on(ev: "end", handler: (err?: Error) => void): IMultipartDataReader;
@@ -43,6 +52,9 @@ export interface IMultipartDataReader extends IDispose {
 export class MultipartDataReader extends EventEmitter implements IMultipartDataReader {
     private _forceExit: boolean;
     private _writeStream?: _fs.WriteStream;
+    private _ended: boolean = false;
+    private _aborted: boolean = false;
+    private _limiter?: Transform;
     private _isDisposed: boolean;
 
     /**
@@ -79,7 +91,33 @@ export class MultipartDataReader extends EventEmitter implements IMultipartDataR
      */
     private exit(reason: string): void {
         this._forceExit = true;
-        this.emit("end", new Error(reason));
+        this.end(new Error(reason));
+    }
+
+    /**
+     * Emits 'end' once; later calls are ignored.
+     *
+     * @param err Optional error the part ended with.
+     */
+    private end(err?: Error | null): void {
+        if (this._ended)
+            return;
+        this._ended = true;
+        this.emit("end", err || undefined);
+    }
+
+    /**
+     * Stops an unfinished part because another part of the request failed: a file stops being written,
+     * a field is not emitted, and the rest of the part is drained. Ends without an error of its own.
+     * Does nothing once the part has ended.
+     */
+    public abort(): void {
+        if (this._ended || this._aborted)
+            return;
+        this._aborted = true;
+        if (this._limiter && !this._limiter.destroyed) {
+            this._limiter.destroy(new AbortError());
+        }
     }
 
     /**
@@ -99,8 +137,12 @@ export class MultipartDataReader extends EventEmitter implements IMultipartDataR
      *
      * @param stream The multipart part stream to read.
      * @param tempDir Directory where uploaded file contents are written temporarily.
+     * @param limits Optional size limits. A file or field over its limit ends the part with an error and a
+     *   forced exit; the rest of the part is drained, not stored.
      */
-    public read(stream: PartStream, tempDir: string): void {
+    public read(stream: PartStream, tempDir: string, limits: MultipartLimits = {}): void {
+        const maxFileSize: number = _limit(limits.maxFileSize);
+        const maxFieldSize: number = _limit(limits.maxFieldSize);
 
         let
             fieldName: string = "", fileName: string = "",
@@ -162,13 +204,26 @@ export class MultipartDataReader extends EventEmitter implements IMultipartDataR
             if (!isFile) {
 
                 const body: IBufferArray = new BufferArray();
+                let size: number = 0, tooLarge: boolean = false;
 
                 stream.on("data", (chunk: string | Buffer): void => {
+                    if (tooLarge || this._aborted) return; // keep draining, store nothing
+                    size += typeof chunk === "string" ? Buffer.byteLength(chunk) : chunk.length;
+                    if (size > maxFieldSize) {
+                        tooLarge = true;
+                        body.dispose();
+                        return this.exit(`Multipart field "${fieldName}" exceeds the max field size of ${maxFieldSize} bytes.`);
+                    }
                     body.push(chunk);
                 }).on("end", () => {
+                    if (tooLarge) return;
+                    if (this._aborted) {
+                        body.dispose();
+                        return this.end();
+                    }
                     this.emit("field", fieldName, body.data.toString());
                     body.dispose();
-                    this.emit("end", partError);
+                    this.end(partError);
                 });
 
                 return;
@@ -184,9 +239,9 @@ export class MultipartDataReader extends EventEmitter implements IMultipartDataR
                     _path.resolve(`${tempDir}/${Util.UUID()}.temp`)
                 );
 
-                if (this.skipFile(fileInfo)) {
+                if (this._aborted || this.skipFile(fileInfo)) {
                     stream.resume();
-                    this.emit("end");
+                    this.end();
                     return;
                 }
 
@@ -194,10 +249,29 @@ export class MultipartDataReader extends EventEmitter implements IMultipartDataR
 
                 if (tempFile) {
 
-                    this._writeStream = pipeline(stream, fsCompat.createWriteStream(tempFile, { flags: 'a' }), (err: NodeJS.ErrnoException | null) => {
+                    // The part is piped (not pipeline'd) into the limiter so that a size error never
+                    // destroys the part stream: Dicer waits for every part to end, and a destroyed
+                    // part would stall the whole request. On error the part is unpiped and drained.
+                    const limiter: Transform = _sizeLimiter(maxFileSize, fileInfo.getFileName());
+                    this._limiter = limiter;
+
+                    this._writeStream = pipeline(limiter, fsCompat.createWriteStream(tempFile, { flags: 'a' }), (err: NodeJS.ErrnoException | null) => {
                         this.destroy();
-                        this.emit("end", err);
+                        if (err) {
+                            stream.unpipe(limiter);
+                            if (err instanceof FileSizeError) {
+                                this._forceExit = true;
+                            }
+                            stream.resume();
+                        }
+                        this.end(err instanceof AbortError ? undefined : err);
                     });
+
+                    stream.once("error", (err: Error): void => {
+                        limiter.destroy(err);
+                    });
+
+                    stream.pipe(limiter);
 
                     this.emit("file", fileInfo);
                 }
@@ -220,8 +294,45 @@ export class MultipartDataReader extends EventEmitter implements IMultipartDataR
         this.destroy();
 
         this._writeStream = null;
+        this._limiter = undefined;
         this._forceExit = null;
     }
+}
+
+/** Raised when an uploaded file goes over the max file size. */
+class FileSizeError extends Error { }
+
+/** Used to stop a file whose request already failed on another part. */
+class AbortError extends Error { }
+
+/**
+ * Turns an optional limit into a number of bytes; missing, non-finite or non-positive means no limit.
+ *
+ * @param value The configured limit.
+ * @returns The limit, or Infinity for none.
+ */
+function _limit(value?: number): number {
+    return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : Infinity;
+}
+
+/**
+ * Creates a pass-through stream that fails with a FileSizeError once more than `max` bytes went through.
+ *
+ * @param max Largest allowed number of bytes.
+ * @param fileName Name of the file, for the error message.
+ * @returns The limiting transform stream.
+ */
+function _sizeLimiter(max: number, fileName: string): Transform {
+    let size: number = 0;
+    return new Transform({
+        transform(chunk: Buffer, _encoding: BufferEncoding, callback: TransformCallback): void {
+            size += chunk.length;
+            if (size > max) {
+                return callback(new FileSizeError(`Uploaded file "${fileName}" exceeds the max file size of ${max} bytes.`));
+            }
+            callback(null, chunk);
+        }
+    });
 }
 
 /**

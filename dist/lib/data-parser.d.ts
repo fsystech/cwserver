@@ -1,7 +1,10 @@
 import { PartStream } from "./dicer";
 import type { IPostedFileInfo } from "./posted-file-info";
 import { type IDispose } from "./app-static";
+import { type MultipartLimits } from "./multipart-data-reader";
 export interface IDataParser extends IDispose {
+    /** Size limits applied to each multipart part. */
+    limits: MultipartLimits;
     readonly files: IPostedFileInfo[];
     readonly body: Buffer;
     onRawData(buff: Buffer | string): void;
@@ -20,6 +23,7 @@ export declare class DataParser implements IDataParser {
     private _errors;
     private _tempDir;
     private _readers;
+    limits: MultipartLimits;
     /**
      * Gets the files uploaded in the multipart request.
      *

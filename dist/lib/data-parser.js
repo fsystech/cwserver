@@ -46,6 +46,7 @@ class DataParser {
      */
     constructor(tempDir) {
         this._isDisposed = false;
+        this.limits = {};
         this._errors = [];
         this._files = [];
         this._body = new app_static_1.BufferArray();
@@ -120,10 +121,17 @@ class DataParser {
             if (err) {
                 this._errors.push(err);
             }
+            if (reader.forceExit) {
+                // The request has failed: parts still in flight stop writing too.
+                for (const other of this._readers) {
+                    if (other !== reader)
+                        other.abort();
+                }
+            }
             next(reader.forceExit);
             return reader.dispose();
         });
-        reader.read(stream, this._tempDir);
+        reader.read(stream, this._tempDir, this.limits);
         this._readers.push(reader);
     }
     /**

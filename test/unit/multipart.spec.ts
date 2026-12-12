@@ -26,7 +26,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { PassThrough } from 'stream';
 import { PostedFileInfo } from '../../lib/posted-file-info';
-import { MultipartDataReader } from '../../lib/multipart-data-reader';
+import { MultipartDataReader, type MultipartLimits } from '../../lib/multipart-data-reader';
 import { DataParser } from '../../lib/data-parser';
 import { expectThrow, expectReject } from '../support/assert';
 
@@ -139,7 +139,7 @@ describe("multipart", () => {
     });
 
     describe("MultipartDataReader", () => {
-        const read = (stream: any, setup?: (r: MultipartDataReader) => void) => new Promise<{
+        const read = (stream: any, setup?: (r: MultipartDataReader) => void, limits?: MultipartLimits) => new Promise<{
             err?: Error; fields: Record<string, string>; files: any[]; reader: MultipartDataReader
         }>((resolve) => {
             const reader = new MultipartDataReader();
@@ -149,7 +149,7 @@ describe("multipart", () => {
             reader.on("field", (k, v) => { fields[k] = v; })
                 .on("file", (f) => files.push(f))
                 .on("end", (err) => resolve({ err, fields, files, reader }));
-            reader.read(stream, tmp);
+            reader.read(stream, tmp, limits);
         });
 
         it("reads a text field, ignoring odd header values", async () => {
@@ -203,6 +203,35 @@ describe("multipart", () => {
             });
             const r = await done;
             expect(r.err?.message).toBe("truncated");
+        });
+
+        it("stops writing a file over maxFileSize, but still drains the part", async () => {
+            const stream = part(fileHeader("doc", "big.bin", "application/octet-stream"), "x".repeat(64));
+            let drained = false;
+            stream.on("end", () => { drained = true; });
+            const r = await read(stream, undefined, { maxFileSize: 10 });
+            expect(r.err?.message).toContain("exceeds the max file size of 10 bytes");
+            expect(r.reader.forceExit).toBe(true);
+            expect(fs.statSync(r.files[0].getTempPath()).size).toBeLessThanOrEqual(10);
+            // Dicer waits for every part to end; a stalled part would hang the whole request.
+            await new Promise(res => setImmediate(res));
+            expect(drained).toBe(true);
+            r.files[0].dispose();
+        });
+
+        it("accepts a file of exactly maxFileSize", async () => {
+            const r = await read(part(fileHeader("doc", "ok.bin", "application/octet-stream"), "x".repeat(10)), undefined, { maxFileSize: 10 });
+            expect(r.err).toBeFalsy();
+            expect(r.reader.forceExit).toBe(false);
+            expect(fs.readFileSync(r.files[0].getTempPath()).length).toBe(10);
+            r.files[0].dispose();
+        });
+
+        it("refuses a text field over maxFieldSize without emitting it", async () => {
+            const r = await read(part({ "content-disposition": ['form-data; name="note"'] }, "y".repeat(64)), undefined, { maxFieldSize: 8 });
+            expect(r.err?.message).toContain('field "note" exceeds the max field size of 8 bytes');
+            expect(r.reader.forceExit).toBe(true);
+            expect(r.fields.note).toBeUndefined();
         });
 
         it("defaults to keeping every file", () => {
