@@ -202,7 +202,8 @@ class BodyParser {
      * @returns This parser instance, for chaining.
      */
     setMaxBuffLength(length) {
-        if (length > MaxBuffLength || length <= 0)
+        assertLimit(length, "Max buff length");
+        if (length > MaxBuffLength)
             throw new Error(`Max buff length should be between ${MaxBuffLength} and non zero`);
         this._maxBuffLength = length;
         return this;

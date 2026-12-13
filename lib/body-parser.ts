@@ -371,8 +371,11 @@ class BodyParser implements IBodyParser {
      * @returns This parser instance, for chaining.
      */
     public setMaxBuffLength(length: number): IBodyParser {
-        if (length > MaxBuffLength || length <= 0)
+        assertLimit(length, "Max buff length");
+
+        if (length > MaxBuffLength)
             throw new Error(`Max buff length should be between ${MaxBuffLength} and non zero`);
+
         this._maxBuffLength = length;
         return this;
     }

@@ -11,19 +11,20 @@ import { IncomingHttpHeaders } from "node:http";
 import { type IContext } from "./context";
 import { type ISession } from "./session";
 export type AppHandler = (ctx: IContext, requestParam?: IRequestParam) => Promise<void>;
+/** Authenticated encryption helpers bound to the server encryption key. */
 export interface IServerEncryption {
+    /** Encrypts text with AES-256-GCM and a fresh random IV. */
     encrypt(plainText: string): string;
-    /**
-     * @param allowLegacy Accept the unauthenticated legacy (AES-128-CBC) format. Pass `false` for any value
-     * that comes from a client (cookies, query strings). Default `true`.
-     */
-    decrypt(encryptedText: string, allowLegacy?: boolean): string;
+    /** Authenticates and decrypts ciphertext; returns an empty string on failure. */
+    decrypt(encryptedText: string): string;
+    /** Encrypts text and hex-encodes the complete ciphertext. */
     encryptToHex(plainText: string): string;
-    /** @param allowLegacy See {@link IServerEncryption.decrypt}. */
-    decryptFromHex(encryptedText: string, allowLegacy?: boolean): string;
+    /** Decodes hexadecimal ciphertext and authenticates it; returns an empty string on failure. */
+    decryptFromHex(encryptedText: string): string;
+    /** Encrypts text and URI-encodes the complete ciphertext. */
     encryptUri(plainText: string): string;
-    /** @param allowLegacy See {@link IServerEncryption.decrypt}. */
-    decryptUri(encryptedText: string, allowLegacy?: boolean): string;
+    /** Decodes URI-encoded ciphertext and authenticates it; returns an empty string on failure. */
+    decryptUri(encryptedText: string): string;
 }
 export interface IDatabaseConfig {
     module: string;
@@ -348,12 +349,13 @@ export interface ICwServer {
     sendApiStatusResponse(res: IResponse, code: number): void;
 }
 export type IViewHandler = (app: IApplication, controller: IController, server: ICwServer) => void;
+/** Delegates authenticated encryption operations to the configured crypto info. */
 export declare class ServerEncryption implements IServerEncryption {
     private cryptoInfo;
     /**
-     * Creates an encryption helper bound to the given key and IV information.
+     * Creates an encryption helper bound to the given AES-256-GCM key or passphrase.
      *
-     * @param inf Crypto key and IV information used for all operations.
+     * @param inf Crypto info used for all encryption and decryption operations.
      */
     constructor(inf: ICryptoInfo);
     /**
@@ -367,9 +369,9 @@ export declare class ServerEncryption implements IServerEncryption {
      * Decrypts text previously produced by encrypt using the configured crypto info.
      *
      * @param encryptedText Encrypted text to decrypt.
-     * @returns The decrypted plain text.
+     * @returns The decrypted plain text, or an empty string on failure.
      */
-    decrypt(encryptedText: string, allowLegacy?: boolean): string;
+    decrypt(encryptedText: string): string;
     /**
      * Encrypts plain text and returns the result hex encoded.
      *
@@ -381,9 +383,9 @@ export declare class ServerEncryption implements IServerEncryption {
      * Decrypts a hex encoded encrypted value back to plain text.
      *
      * @param encryptedText Hex encoded encrypted text.
-     * @returns The decrypted plain text.
+     * @returns The decrypted plain text, or an empty string on failure.
      */
-    decryptFromHex(encryptedText: string, allowLegacy?: boolean): string;
+    decryptFromHex(encryptedText: string): string;
     /**
      * Encrypts plain text into a URI-safe encrypted string.
      *
@@ -395,9 +397,9 @@ export declare class ServerEncryption implements IServerEncryption {
      * Decrypts a URI-safe encrypted string produced by encryptUri.
      *
      * @param encryptedText URI-safe encrypted text.
-     * @returns The decrypted plain text.
+     * @returns The decrypted plain text, or an empty string on failure.
      */
-    decryptUri(encryptedText: string, allowLegacy?: boolean): string;
+    decryptUri(encryptedText: string): string;
 }
 export declare class ServerConfig implements IServerConfig {
     [key: string]: any;

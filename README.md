@@ -646,14 +646,13 @@ with AES-256-GCM.
 - **Users are signed out once.** Existing session cookies use the old format and are no longer accepted.
 - **Bundle URLs regenerate automatically** (they are created at render time). Hard-coded `?g=` links
   copied from an older version stop working; regenerate them with `server.createBundle()`.
-- **Your own stored data stays readable.** `Encryption.decrypt*` and `server.encryption.decrypt*` still
-  read the old format by default. Pass `allowLegacy = false` for any ciphertext that comes from a
-  client, and re-encrypt stored values to move them to the new format:
+- **Stored ciphertext must use AES-256-GCM.** `Encryption.decrypt*` and
+  `server.encryption.decrypt*` accept only the `v2.` format and return an empty string on failure.
+  Migrate stored AES-128-CBC values with the previous release before upgrading.
 
 ```js
-const plain = server.encryption.decrypt(oldValue);                        // reads old or new format
-const sealed = server.encryption.encrypt(plain);                          // always new format ("v2.…")
-const fromClient = server.encryption.decryptUri(req.query.token, false);  // new format only
+const sealed = server.encryption.encrypt(plain); // authenticated ciphertext with a v2. prefix
+const fromClient = server.encryption.decryptUri(req.query.token); // empty string on failure
 ```
 
 ### Recommended practices
@@ -933,7 +932,7 @@ test/
 └── unit/                    # no shared server; each test builds what it needs
     ├── core.spec.ts         # Util, app-static, Session, HttpCache, MIME, router, inject, exports
     ├── server-core.spec.ts  # standalone App(): routing, events, listen/shutdown, env-driven settings
-    ├── security.spec.ts     # Encryption (GCM + legacy CBC), form sanitizing, client-IP / proxy trust
+    ├── security.spec.ts     # Encryption (GCM and unsupported-format rejection), form sanitizing, client-IP / proxy trust
     ├── multipart.spec.ts    # PostedFileInfo, MultipartDataReader, DataParser
     └── fsw.spec.ts          # file-system helpers on temp dirs
 ```

@@ -165,11 +165,12 @@ const _formatPath = (() => {
         return resolved;
     };
 })();
+/** Delegates authenticated encryption operations to the configured crypto info. */
 class ServerEncryption {
     /**
-     * Creates an encryption helper bound to the given key and IV information.
+     * Creates an encryption helper bound to the given AES-256-GCM key or passphrase.
      *
-     * @param inf Crypto key and IV information used for all operations.
+     * @param inf Crypto info used for all encryption and decryption operations.
      */
     constructor(inf) {
         this.cryptoInfo = inf;
@@ -187,10 +188,10 @@ class ServerEncryption {
      * Decrypts text previously produced by encrypt using the configured crypto info.
      *
      * @param encryptedText Encrypted text to decrypt.
-     * @returns The decrypted plain text.
+     * @returns The decrypted plain text, or an empty string on failure.
      */
-    decrypt(encryptedText, allowLegacy = true) {
-        return encryption_1.Encryption.decrypt(encryptedText, this.cryptoInfo, allowLegacy);
+    decrypt(encryptedText) {
+        return encryption_1.Encryption.decrypt(encryptedText, this.cryptoInfo);
     }
     /**
      * Encrypts plain text and returns the result hex encoded.
@@ -205,10 +206,10 @@ class ServerEncryption {
      * Decrypts a hex encoded encrypted value back to plain text.
      *
      * @param encryptedText Hex encoded encrypted text.
-     * @returns The decrypted plain text.
+     * @returns The decrypted plain text, or an empty string on failure.
      */
-    decryptFromHex(encryptedText, allowLegacy = true) {
-        return encryption_1.Encryption.decryptFromHex(encryptedText, this.cryptoInfo, allowLegacy);
+    decryptFromHex(encryptedText) {
+        return encryption_1.Encryption.decryptFromHex(encryptedText, this.cryptoInfo);
     }
     /**
      * Encrypts plain text into a URI-safe encrypted string.
@@ -223,10 +224,10 @@ class ServerEncryption {
      * Decrypts a URI-safe encrypted string produced by encryptUri.
      *
      * @param encryptedText URI-safe encrypted text.
-     * @returns The decrypted plain text.
+     * @returns The decrypted plain text, or an empty string on failure.
      */
-    decryptUri(encryptedText, allowLegacy = true) {
-        return encryption_1.Encryption.decryptUri(encryptedText, this.cryptoInfo, allowLegacy);
+    decryptUri(encryptedText) {
+        return encryption_1.Encryption.decryptUri(encryptedText, this.cryptoInfo);
     }
 }
 exports.ServerEncryption = ServerEncryption;
@@ -778,9 +779,8 @@ class CwServer {
         const value = cookies[this._config.session.cookie];
         if (!value)
             return session;
-        // Session cookies are client-controlled: accept only the authenticated format,
-        // so tampered or forged legacy (unauthenticated) cookies are rejected.
-        const str = encryption_1.Encryption.decryptFromHex(value, this._config.session.key, false);
+        // Authenticate the session cookie before parsing its contents.
+        const str = encryption_1.Encryption.decryptFromHex(value, this._config.session.key);
         if (!str) {
             return session;
         }

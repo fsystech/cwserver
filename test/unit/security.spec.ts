@@ -33,12 +33,6 @@ import { expectThrow } from '../support/assert';
 describe("Encryption", () => {
     const inf = Encryption.updateCryptoKeyIV("unit-test-key");
 
-    /** Builds a legacy (AES-128-CBC, base64) ciphertext the way old versions did. */
-    function legacyEncrypt(text: string, info: ICryptoInfo): string {
-        const cipher = crypto.createCipheriv("aes-128-cbc", info.key, info.iv);
-        return Buffer.concat([cipher.update(text, "utf8"), cipher.final()]).toString("base64");
-    }
-
     it("hashes and converts hex", () => {
         expect(md5("abc")).toBe(Encryption.toMd5("abc"));
         expect(Encryption.hexToUtf8(Encryption.utf8ToHex("héllo"))).toBe("héllo");
@@ -49,7 +43,6 @@ describe("Encryption", () => {
         expect(enc.startsWith("v2.")).toBe(true);
         expect(Encryption.encrypt("secret", inf)).not.toBe(enc); // fresh IV each time
         expect(Encryption.decrypt(enc, inf)).toBe("secret");
-        expect(Encryption.decrypt(enc, inf, false)).toBe("secret");
     });
 
     it("detects tampering and truncation", () => {
@@ -61,29 +54,30 @@ describe("Encryption", () => {
         expect(Encryption.decrypt(enc, Encryption.updateCryptoKeyIV("other-key"))).toBe("");
     });
 
-    it("derives the AEAD key from oldKey or the legacy key when missing", () => {
-        const fromOldKey: ICryptoInfo = { oldKey: "unit-test-key", key: null, iv: null };
+    it("derives the AEAD key from the passphrase when missing", () => {
+        const fromOldKey: ICryptoInfo = { oldKey: "unit-test-key" };
         expect(Encryption.decrypt(Encryption.encrypt("a", inf), fromOldKey)).toBe("a");
         expect(fromOldKey.aeadKey).toBeInstanceOf(Buffer); // cached
 
-        const fromKey: ICryptoInfo = { oldKey: "", key: Buffer.alloc(16, 1), iv: Buffer.alloc(16) };
-        expect(Encryption.decrypt(Encryption.encrypt("b", fromKey), fromKey)).toBe("b");
-
         // a frozen info object can not cache the key; it is derived again
-        const frozen = Object.freeze({ oldKey: "frozen", key: null, iv: null }) as ICryptoInfo;
+        const frozen = Object.freeze({ oldKey: "frozen" }) as ICryptoInfo;
         expect(Encryption.decrypt(Encryption.encrypt("c", frozen), frozen)).toBe("c");
 
-        expectThrow(() => Encryption.encrypt("x", { oldKey: "", key: null, iv: null }));
-        expect(Encryption.decrypt("v2.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", { oldKey: "", key: null, iv: null })).toBe("");
+        expectThrow(() => Encryption.encrypt("x", { oldKey: "" }));
+        expect(Encryption.decrypt("v2.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", { oldKey: "" })).toBe("");
     });
 
-    it("decrypts the legacy format only when allowed", () => {
-        const legacy = legacyEncrypt("old data", inf);
-        expect(Encryption.decrypt(legacy, inf)).toBe("old data");
-        expect(Encryption.decrypt(legacy, inf, false)).toBe("");
+    it("rejects unsupported formats and altered prefixes", () => {
+        const key = Buffer.from(md5("unit-test-key"), "hex");
+        const iv = Buffer.alloc(16);
+        Buffer.from("unit-test-key").copy(iv);
+        const cipher = crypto.createCipheriv("aes-128-cbc", key, iv);
+        const unsupported = Buffer.concat([cipher.update("old data", "utf8"), cipher.final()]).toString("base64");
+        expect(Encryption.decrypt(unsupported, inf)).toBe("");
+        const enc = Encryption.encrypt("secret", inf);
+        expect(Encryption.decrypt(enc.slice(3), inf)).toBe("");
+        expect(Encryption.decrypt(`v1.${enc.slice(3)}`, inf)).toBe("");
         expect(Encryption.decrypt("not base64 at all!", inf)).toBe("");
-        expect(Encryption.decrypt(legacy, { oldKey: "x", key: null, iv: null })).toBe("");
-        expect(Encryption.decrypt(legacy, { oldKey: "x", key: Buffer.alloc(8), iv: Buffer.alloc(16) })).toBe("");
     });
 
     it("rejects non-string and empty input", () => {

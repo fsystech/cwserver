@@ -360,9 +360,8 @@ class Bundlew {
         server: ICwServer, ctx: IContext, str: string
     ): string | void {
 
-        // The file list comes from the query string: accept only the authenticated
-        // format, so a client cannot forge or tamper with the list of files to read.
-        str = server.encryption.decryptUri(str, false);
+        // Authenticate the query-string file list before resolving bundle paths.
+        str = server.encryption.decryptUri(str);
 
         if (str.length === 0) {
             return ctx.next(404), void 0;

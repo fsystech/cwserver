@@ -53,19 +53,20 @@ export type AppHandler = (
     ctx: IContext, requestParam?: IRequestParam
 ) => Promise<void>;
 
+/** Authenticated encryption helpers bound to the server encryption key. */
 export interface IServerEncryption {
+    /** Encrypts text with AES-256-GCM and a fresh random IV. */
     encrypt(plainText: string): string;
-    /**
-     * @param allowLegacy Accept the unauthenticated legacy (AES-128-CBC) format. Pass `false` for any value
-     * that comes from a client (cookies, query strings). Default `true`.
-     */
-    decrypt(encryptedText: string, allowLegacy?: boolean): string;
+    /** Authenticates and decrypts ciphertext; returns an empty string on failure. */
+    decrypt(encryptedText: string): string;
+    /** Encrypts text and hex-encodes the complete ciphertext. */
     encryptToHex(plainText: string): string;
-    /** @param allowLegacy See {@link IServerEncryption.decrypt}. */
-    decryptFromHex(encryptedText: string, allowLegacy?: boolean): string;
+    /** Decodes hexadecimal ciphertext and authenticates it; returns an empty string on failure. */
+    decryptFromHex(encryptedText: string): string;
+    /** Encrypts text and URI-encodes the complete ciphertext. */
     encryptUri(plainText: string): string;
-    /** @param allowLegacy See {@link IServerEncryption.decrypt}. */
-    decryptUri(encryptedText: string, allowLegacy?: boolean): string;
+    /** Decodes URI-encoded ciphertext and authenticates it; returns an empty string on failure. */
+    decryptUri(encryptedText: string): string;
 }
 
 export interface IDatabaseConfig {
@@ -153,7 +154,7 @@ export interface ICwServer {
      * Should be disabled in production environments.
      */
     readonly isDebug: boolean;
-    
+
     /**
      * Indicates whether the server is operating in API mode.
      *
@@ -545,12 +546,13 @@ const _formatPath = (() => {
 
 })();
 
+/** Delegates authenticated encryption operations to the configured crypto info. */
 export class ServerEncryption implements IServerEncryption {
     private cryptoInfo: ICryptoInfo;
     /**
-     * Creates an encryption helper bound to the given key and IV information.
+     * Creates an encryption helper bound to the given AES-256-GCM key or passphrase.
      *
-     * @param inf Crypto key and IV information used for all operations.
+     * @param inf Crypto info used for all encryption and decryption operations.
      */
     constructor(inf: ICryptoInfo) {
         this.cryptoInfo = inf;
@@ -568,10 +570,10 @@ export class ServerEncryption implements IServerEncryption {
      * Decrypts text previously produced by encrypt using the configured crypto info.
      *
      * @param encryptedText Encrypted text to decrypt.
-     * @returns The decrypted plain text.
+     * @returns The decrypted plain text, or an empty string on failure.
      */
-    decrypt(encryptedText: string, allowLegacy: boolean = true): string {
-        return Encryption.decrypt(encryptedText, this.cryptoInfo, allowLegacy);
+    decrypt(encryptedText: string): string {
+        return Encryption.decrypt(encryptedText, this.cryptoInfo);
     }
     /**
      * Encrypts plain text and returns the result hex encoded.
@@ -586,10 +588,10 @@ export class ServerEncryption implements IServerEncryption {
      * Decrypts a hex encoded encrypted value back to plain text.
      *
      * @param encryptedText Hex encoded encrypted text.
-     * @returns The decrypted plain text.
+     * @returns The decrypted plain text, or an empty string on failure.
      */
-    decryptFromHex(encryptedText: string, allowLegacy: boolean = true): string {
-        return Encryption.decryptFromHex(encryptedText, this.cryptoInfo, allowLegacy);
+    decryptFromHex(encryptedText: string): string {
+        return Encryption.decryptFromHex(encryptedText, this.cryptoInfo);
     }
     /**
      * Encrypts plain text into a URI-safe encrypted string.
@@ -604,10 +606,10 @@ export class ServerEncryption implements IServerEncryption {
      * Decrypts a URI-safe encrypted string produced by encryptUri.
      *
      * @param encryptedText URI-safe encrypted text.
-     * @returns The decrypted plain text.
+     * @returns The decrypted plain text, or an empty string on failure.
      */
-    decryptUri(encryptedText: string, allowLegacy: boolean = true): string {
-        return Encryption.decryptUri(encryptedText, this.cryptoInfo, allowLegacy);
+    decryptUri(encryptedText: string): string {
+        return Encryption.decryptUri(encryptedText, this.cryptoInfo);
     }
 }
 
@@ -1426,10 +1428,9 @@ export class CwServer implements ICwServer {
         if (!value)
             return session;
 
-        // Session cookies are client-controlled: accept only the authenticated format,
-        // so tampered or forged legacy (unauthenticated) cookies are rejected.
+        // Authenticate the session cookie before parsing its contents.
         const str: string = Encryption.decryptFromHex(
-            value, this._config.session.key, false
+            value, this._config.session.key
         );
 
         if (!str) {
