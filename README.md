@@ -714,30 +714,31 @@ The callback style `errHandler` argument of the `fsw` wrappers is now optional.
 
 ### Current numbers
 
-One cwserver process handles **62,000-75,000 requests per second** on a desktop Core i7. That is 84-91% of
-plain `node:http`, and 5-14% behind Fastify.
+One cwserver process handles **62,000-79,000 requests per second** on a desktop Core i7. That is 88-90% of
+plain `node:http`, and 5-9% behind Fastify.
 
 ![Requests per second for node:http, Fastify and cwserver](benchmark/charts/throughput.svg)
 
 | Connections | Response | `node:http` req/s | Fastify req/s | **cwserver** req/s | cwserver average latency | cwserver P99 latency |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| 10 | Plain text | 83,372 | 80,346 | **75,200** | 0.13 ms | 0.20 ms |
-| 10 | JSON | 79,607 | 78,240 | **72,160** | 0.14 ms | 0.23 ms |
-| 100 | Plain text | 86,193 | 82,003 | **74,701** | 1.31 ms | 2.63 ms |
-| 100 | JSON | 83,843 | 82,144 | **71,567** | 1.36 ms | 2.85 ms |
-| 500 | Plain text | 82,097 | 79,613 | **68,832** | 7.16 ms | 14.76 ms |
-| 500 | JSON | 79,072 | 78,995 | **68,690** | 6.92 ms | 15.82 ms |
-| 1,000 | Plain text | 73,261 | 69,202 | **62,149** | 15.26 ms | 29.40 ms |
-| 1,000 | JSON | 72,986 | 69,005 | **65,664** | 14.55 ms | 19.55 ms |
+| 10 | Plain text | 79,814 | 77,804 | **70,973** | 0.14 ms | 0.30 ms |
+| 10 | JSON | 80,454 | 77,484 | **72,265** | 0.14 ms | 0.26 ms |
+| 100 | Plain text | 86,880 | 84,774 | **78,534** | 1.27 ms | 1.56 ms |
+| 100 | JSON | 87,759 | 82,877 | **78,522** | 1.25 ms | 1.54 ms |
+| 500 | Plain text | 82,669 | 80,390 | **72,979** | 6.70 ms | 8.47 ms |
+| 500 | JSON | 80,812 | 76,390 | **72,422** | 6.90 ms | 8.26 ms |
+| 1,000 | Plain text | 72,390 | 68,261 | **65,106** | 15.26 ms | 18.69 ms |
+| 1,000 | JSON | 69,898 | 66,432 | **62,126** | 15.11 ms | 22.10 ms |
 
-- **P99 latency:** level with Fastify at 10 connections, and 1.5 to 2 times Fastify's at 100 and 500.
+- **P99 latency:** within 0.04 ms of Fastify at 10 connections, and from 4% lower to 16% higher than Fastify's
+  at 100 and above.
 - **CPU:** every server used one full core. To go beyond one process, run several with Node's `cluster` module.
-- **Memory:** 133-169 MB for cwserver, 75-116 MB for Fastify and 58-101 MB for `node:http`.
-- **Errors:** none for cwserver or Fastify. `node:http` had 197 refused connections in one run, when 1,000
-  clients connected at once.
+- **Memory:** 63-138 MB for cwserver, 76-113 MB for Fastify and 57-101 MB for `node:http`. cwserver used less than
+  Fastify up to 500 connections.
+- **Errors:** none on any server.
 
 Measured on 2026-12-16 with Node.js 26.14.0, Fastify 5.12.10 and autocannon 9.0.0 on an Intel Core i7-13700
-(32 GB, Windows 11), using cwserver commit `93ee5db`. Each number is the median of three 10-second runs. The
+(32 GB, Windows 11), using cwserver 4.1.4. Each number is the median of three 10-second runs. The
 responses are tiny, so this shows framework overhead; an application that queries a database will see much
 smaller differences.
 
@@ -770,6 +771,9 @@ above. The gains come from:
 - **Less work per request.** There is no context registry, and the response `close` listener is added only
   in debug mode.
 - **Cheaper lookups.** Plain paths skip the full URL parser, and MIME types are cached.
+
+A later fix, made after the table above was measured, stopped storing a new `ctx.next` function for every
+request. At 500 connections it cut P99 latency from about 15 ms to 8 ms, and memory from about 160 MB to 100 MB.
 
 ### Earlier optimization pass
 

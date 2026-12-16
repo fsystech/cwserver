@@ -717,13 +717,13 @@ class CwServer {
      * @param req Incoming request.
      * @param res Outgoing response.
      * @param next Next handler callback.
+     * @param render Shared function that handles `ctx.next()` calls; without it, `next` is called directly.
      * @returns The new request context.
      */
-    createContext(req, res, next) {
-        const context = new context_1.Context(this, req, res);
+    createContext(req, res, next, render) {
+        const context = new context_1.Context(this, req, res, next, render);
         context.path = req.path;
         context.root = context.path;
-        context.next = next;
         context.extension = app_util_1.Util.getExtension(context.path) || "";
         return context;
     }
@@ -1093,16 +1093,7 @@ function initilizeServer(appRoot, wwwName) {
             return _server.transferRequest(ctx, code);
         },
         createContext: (req, res, next) => {
-            const _context = _server.createContext(req, res, next);
-            const _next = _context.next;
-            _context.next = (code, transfer) => {
-                if (_context.isDisposed) {
-                    console.warn('Warning: `context already disposed`. Cannot access disposed object.');
-                    return;
-                }
-                return _process.render(code, _context, _next, transfer);
-            };
-            return _context;
+            return _server.createContext(req, res, next, _process.render);
         }
     };
     const _controller = new app_controller_1.Controller(_server.config.defaultExt && _server.config.defaultExt.length > 0 ? true : false);

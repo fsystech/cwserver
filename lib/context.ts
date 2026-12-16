@@ -41,6 +41,13 @@ import { HttpStatusCode } from "./http-status-code";
 type CtxNext = (code?: number | undefined, transfer?: boolean) => void;
 
 /**
+ * Finishes a request when a handler calls `ctx.next()`. One function serves every context.
+ */
+export type CtxRender = (
+    code: number | undefined, ctx: IContext, next: CtxNext, transfer?: boolean
+) => void;
+
+/**
  * Represents the execution context of a single HTTP request.
  *
  * An `IContext` instance encapsulates all information and services associated
@@ -403,16 +410,34 @@ export class Context implements IContext {
     }
 
     private _next?: CtxNext;
+    private _render?: CtxRender;
 
     /**
      * Gets the callback that continues request processing; returns a no-op function if the context is
      * disposed or no callback was set.
      *
+     * With a render function, the callback is built here on each access and never stored. Storing a new
+     * function on every context keeps finished requests alive through several garbage collections, which
+     * doubles the young generation and lengthens GC pauses.
+     *
      * @returns The next handler function.
      */
     public get next(): CtxNext {
-        if (!this.isDisposed && this._next)
-            return this._next;
+        if (!this.isDisposed && this._next) {
+            const next = this._next, render = this._render;
+
+            if (!render)
+                return next;
+
+            return (code?: number, transfer?: boolean): void => {
+                if (this.isDisposed) {
+                    console.warn('Warning: `context already disposed`. Cannot access disposed object.');
+                    return;
+                }
+
+                return render(code, this, next, transfer);
+            };
+        }
 
         return (code?: number, transfer?: boolean): void => {
             if (this.isDisposed) return;
@@ -421,12 +446,13 @@ export class Context implements IContext {
     }
 
     /**
-     * Sets the callback that continues request processing.
+     * Sets the callback that continues request processing. It replaces the render function, if any.
      *
      * @param val The next handler.
      */
     public set next(val: CtxNext) {
         this._next = val;
+        this._render = undefined;
     }
 
     /**
@@ -436,15 +462,21 @@ export class Context implements IContext {
      * @param server Owning server instance.
      * @param req Incoming request.
      * @param res Outgoing response.
+     * @param next Callback that continues request processing.
+     * @param render Shared function that handles `ctx.next()` calls; without it, `next` is called directly.
      */
     constructor(
         server: ICwServer,
         req: IRequest,
-        res: IResponse
+        res: IResponse,
+        next?: CtxNext,
+        render?: CtxRender
     ) {
         this._res = res;
         this._req = req;
         this._server = server;
+        this._next = next;
+        this._render = render;
     }
 
     /**
@@ -660,6 +692,7 @@ export class Context implements IContext {
             return;
 
         this._next = null;
+        this._render = null;
 
         const id: string = this._req.id;
         this._res.dispose();

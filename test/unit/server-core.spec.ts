@@ -25,7 +25,7 @@ import { connect, type AddressInfo } from 'net';
 import { App, IApplication } from '../../lib/server-core';
 import { Session } from '../../lib/session';
 import { expectThrow, expectReject } from '../support/assert';
-import { Context } from '../../lib/context';
+import { Context, type CtxRender } from '../../lib/context';
 
 /** Records the app's error events and answers 500, so no error goes unhandled. */
 function collectErrors(app: IApplication): string[] {
@@ -366,5 +366,63 @@ describe("context lifetime", () => {
         expect(text.headers.get("content-length")).toBe("9");
         expect(await text.text()).toBe("é漢😀");
         expect(await (await fetch(base + "/json")).json()).toEqual({ v: "é漢😀" });
+    });
+});
+
+describe("context next", () => {
+    const create = (render?: CtxRender, next: any = () => { }) => {
+        const res: any = { isAlive: true, dispose: () => { } };
+        const req: any = { id: "1", dispose: () => { } };
+        return new Context(null as any, req, res, next, render);
+    };
+
+    it("passes the code, context, next handler and transfer flag to the render function", () => {
+        const calls: any[][] = [];
+        const next = () => { };
+        const ctx = create((...args) => { calls.push(args); }, next);
+
+        ctx.next(404, true);
+
+        expect(calls.length).toBe(1);
+        expect(calls[0][0]).toBe(404);
+        expect(calls[0][1]).toBe(ctx);
+        expect(calls[0][2]).toBe(next);
+        expect(calls[0][3]).toBe(true);
+    });
+
+    it("calls an assigned handler instead of the render function", () => {
+        let rendered = 0, code: number | undefined;
+        const ctx = create(() => { rendered++; });
+
+        ctx.next = (c) => { code = c; };
+        ctx.next(500);
+
+        expect(code).toBe(500);
+        expect(rendered).toBe(0);
+    });
+
+    it("ignores a captured next once the context is disposed", () => {
+        let rendered = 0, warned = 0;
+        const ctx = create(() => { rendered++; });
+        const next = ctx.next;
+        ctx.dispose();
+
+        const warn = console.warn;
+        console.warn = () => { warned++; };
+        try { next(404); } finally { console.warn = warn; }
+
+        expect(rendered).toBe(0);
+        expect(warned).toBe(1);
+    });
+
+    // A function stored on each context made finished requests survive garbage collection (see Context.next)
+    it("does not store a function per context", () => {
+        const render = () => { }, next = () => { };
+        const functions = (ctx: Context) => Object.values(ctx).filter(v => typeof v === "function");
+        const ctx = create(render, next);
+        ctx.next(200);
+
+        expect(functions(ctx).length).toBe(2);
+        expect(functions(ctx).every(fn => fn === render || fn === next)).toBe(true);
     });
 });

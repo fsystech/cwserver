@@ -43,7 +43,7 @@ import { Logger, ILogger, ShadowLogger } from "./logger";
 import { IncomingHttpHeaders } from "node:http";
 import { _mimeType } from "./http-mime-types";
 import { AppView } from "./app-view";
-import { Context, type IContext } from "./context";
+import { Context, type IContext, type CtxRender } from "./context";
 import { Session, type ISession } from "./session";
 import defaultHeaders from "./default-headers";
 import { Bundler } from "./app-bundler";
@@ -1342,20 +1342,21 @@ export class CwServer implements ICwServer {
      * @param req Incoming request.
      * @param res Outgoing response.
      * @param next Next handler callback.
+     * @param render Shared function that handles `ctx.next()` calls; without it, `next` is called directly.
      * @returns The new request context.
      */
     public createContext(
         req: IRequest,
         res: IResponse,
-        next: NextFunction
+        next: NextFunction,
+        render?: CtxRender
     ): IContext {
 
         const context = new Context(
-            this, req, res
+            this, req, res, next, render
         );
 
         context.path = req.path; context.root = context.path;
-        context.next = next;
 
         context.extension = Util.getExtension(context.path) || "";
 
@@ -1866,20 +1867,7 @@ export function initilizeServer(appRoot: string, wwwName?: string): IAppUtility 
 
         createContext: (req: IRequest, res: IResponse, next: NextFunction): IContext => {
 
-            const _context = _server.createContext(req, res, next);
-            const _next = _context.next;
-
-            _context.next = (code?: number | undefined, transfer?: boolean): any => {
-
-                if (_context.isDisposed) {
-                    console.warn('Warning: `context already disposed`. Cannot access disposed object.');
-                    return;
-                }
-
-                return _process.render(code, _context, _next, transfer);
-            };
-
-            return _context;
+            return _server.createContext(req, res, next, _process.render);
         }
     };
 

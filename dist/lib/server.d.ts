@@ -8,7 +8,7 @@ import { type IController } from './app-controller';
 import { type ICryptoInfo } from "./encryption";
 import { ILogger } from "./logger";
 import { IncomingHttpHeaders } from "node:http";
-import { type IContext } from "./context";
+import { type IContext, type CtxRender } from "./context";
 import { type ISession } from "./session";
 export type AppHandler = (ctx: IContext, requestParam?: IRequestParam) => Promise<void>;
 /** Authenticated encryption helpers bound to the server encryption key. */
@@ -676,9 +676,10 @@ export declare class CwServer implements ICwServer {
      * @param req Incoming request.
      * @param res Outgoing response.
      * @param next Next handler callback.
+     * @param render Shared function that handles `ctx.next()` calls; without it, `next` is called directly.
      * @returns The new request context.
      */
-    createContext(req: IRequest, res: IResponse, next: NextFunction): IContext;
+    createContext(req: IRequest, res: IResponse, next: NextFunction, render?: CtxRender): IContext;
     /**
      * Sets default security headers on the response, including a timestamp, configured default headers,
      * frame-ancestors policy and, when the session is secure, strict transport security and expect-ct.

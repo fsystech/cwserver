@@ -70,11 +70,25 @@ class Context {
      * Gets the callback that continues request processing; returns a no-op function if the context is
      * disposed or no callback was set.
      *
+     * With a render function, the callback is built here on each access and never stored. Storing a new
+     * function on every context keeps finished requests alive through several garbage collections, which
+     * doubles the young generation and lengthens GC pauses.
+     *
      * @returns The next handler function.
      */
     get next() {
-        if (!this.isDisposed && this._next)
-            return this._next;
+        if (!this.isDisposed && this._next) {
+            const next = this._next, render = this._render;
+            if (!render)
+                return next;
+            return (code, transfer) => {
+                if (this.isDisposed) {
+                    console.warn('Warning: `context already disposed`. Cannot access disposed object.');
+                    return;
+                }
+                return render(code, this, next, transfer);
+            };
+        }
         return (code, transfer) => {
             if (this.isDisposed)
                 return;
@@ -82,12 +96,13 @@ class Context {
         };
     }
     /**
-     * Sets the callback that continues request processing.
+     * Sets the callback that continues request processing. It replaces the render function, if any.
      *
      * @param val The next handler.
      */
     set next(val) {
         this._next = val;
+        this._render = undefined;
     }
     /**
      * Creates a context bound to a server, request and response, with empty path, root, extension and
@@ -96,8 +111,10 @@ class Context {
      * @param server Owning server instance.
      * @param req Incoming request.
      * @param res Outgoing response.
+     * @param next Callback that continues request processing.
+     * @param render Shared function that handles `ctx.next()` calls; without it, `next` is called directly.
      */
-    constructor(server, req, res) {
+    constructor(server, req, res, next, render) {
         this.error = undefined;
         this.errorPage = "";
         this.errorCode = 0;
@@ -107,6 +124,8 @@ class Context {
         this._res = res;
         this._req = req;
         this._server = server;
+        this._next = next;
+        this._render = render;
     }
     /**
      * Records an error for this context on the server; does nothing if the context is disposed.
@@ -287,6 +306,7 @@ class Context {
         if (!this._res)
             return;
         this._next = null;
+        this._render = null;
         const id = this._req.id;
         this._res.dispose();
         this._req.dispose();

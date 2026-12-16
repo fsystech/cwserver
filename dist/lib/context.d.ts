@@ -14,6 +14,10 @@ import type { ISession } from "./session";
  */
 type CtxNext = (code?: number | undefined, transfer?: boolean) => void;
 /**
+ * Finishes a request when a handler calls `ctx.next()`. One function serves every context.
+ */
+export type CtxRender = (code: number | undefined, ctx: IContext, next: CtxNext, transfer?: boolean) => void;
+/**
  * Represents the execution context of a single HTTP request.
  *
  * An `IContext` instance encapsulates all information and services associated
@@ -342,15 +346,20 @@ export declare class Context implements IContext {
      */
     get server(): ICwServer;
     private _next?;
+    private _render?;
     /**
      * Gets the callback that continues request processing; returns a no-op function if the context is
      * disposed or no callback was set.
+     *
+     * With a render function, the callback is built here on each access and never stored. Storing a new
+     * function on every context keeps finished requests alive through several garbage collections, which
+     * doubles the young generation and lengthens GC pauses.
      *
      * @returns The next handler function.
      */
     get next(): CtxNext;
     /**
-     * Sets the callback that continues request processing.
+     * Sets the callback that continues request processing. It replaces the render function, if any.
      *
      * @param val The next handler.
      */
@@ -362,8 +371,10 @@ export declare class Context implements IContext {
      * @param server Owning server instance.
      * @param req Incoming request.
      * @param res Outgoing response.
+     * @param next Callback that continues request processing.
+     * @param render Shared function that handles `ctx.next()` calls; without it, `next` is called directly.
      */
-    constructor(server: ICwServer, req: IRequest, res: IResponse);
+    constructor(server: ICwServer, req: IRequest, res: IResponse, next?: CtxNext, render?: CtxRender);
     /**
      * Records an error for this context on the server; does nothing if the context is disposed.
      *
