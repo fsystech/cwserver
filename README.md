@@ -748,32 +748,33 @@ results and the scripts to run it yourself.
 > JSON responses smaller than `COMPRESSION_THRESHOLD` (8 KiB by default) are sent uncompressed even when
 > you pass `'gzip'`, so a gzip benchmark needs a payload above that size.
 
-### Gains in this release
+### 4.1.4 compared with 4.1.3
 
-Requests per second before (`48d7283`) and after this release's performance work, with 128 keep-alive
-connections and the production config:
+Version 4.1.4 handles about twice as many requests per second as 4.1.3, with much lower P99 latency and about
+half the memory.
 
-| Scenario | Before | After | Change |
-| --- | ---: | ---: | ---: |
-| JSON response | 47,391 | 75,055 | +58% |
-| Route with a parameter (`/user/:id/*`) | 44,927 | 70,988 | +58% |
-| JSON response with security headers | 43,632 | 65,520 | +50% |
-| Small static file | 32,548 | 51,858 | +59% |
-| Error page (404) | 28,016 | 45,021 | +61% |
+| Connections | Response | 4.1.3 req/s | 4.1.4 req/s | 4.1.3 P99 | 4.1.4 P99 | 4.1.3 memory | 4.1.4 memory |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | Plain text | 38,288 | **76,616** | 11.02 ms | **1.69 ms** | 150 MB | **73 MB** |
+| 100 | JSON | 37,628 | **76,592** | 11.58 ms | **1.65 ms** | 155 MB | **73 MB** |
+| 500 | Plain text | 36,024 | **71,662** | 36.58 ms | **9.58 ms** | 180 MB | **97 MB** |
+| 500 | JSON | 36,252 | **71,248** | 33.89 ms | **9.88 ms** | 181 MB | **97 MB** |
 
-These come from a separate test on the same machine, so compare them with each other and not with the table
-above. The gains come from:
+Measured on 2026-12-16 on the same PC and with the same scripts as the table above, using the 4.1.3 package from
+npm. Each number is the median of three 8-second runs, which is why the 4.1.4 figures differ slightly from that
+table. There were no errors.
+
+The gains come from:
 
 - **Native `async`/`await`.** The build targets ES2021 instead of ES6, so async functions are no longer
-  rewritten as generators. This was the largest gain.
+  rewritten as generators.
 - **One socket write per response.** String and JSON bodies are sent as they are, so Node joins them with
   the headers.
 - **Less work per request.** There is no context registry, and the response `close` listener is added only
   in debug mode.
+- **Shorter garbage collection pauses.** `ctx.next` is built only when a handler reads it, and no longer stored
+  on every context. Finished requests are freed sooner.
 - **Cheaper lookups.** Plain paths skip the full URL parser, and MIME types are cached.
-
-A later fix, made after the table above was measured, stopped storing a new `ctx.next` function for every
-request. At 500 connections it cut P99 latency from about 15 ms to 8 ms, and memory from about 160 MB to 100 MB.
 
 ### Earlier optimization pass
 
