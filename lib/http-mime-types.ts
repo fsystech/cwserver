@@ -130,6 +130,9 @@ function setCharset(mimeType: string): string {
     return mimeType;
 }
 
+/** Resolved types by plain extension; bounded by the registry, whose entries never change once added. */
+const _resolvedTypes: Map<string, string> = new Map();
+
 /**
  * Resolves the MIME type for a file extension or path, taking the part after the last dot or slash in
  * lower case. Throws when the extension is unsupported.
@@ -138,6 +141,11 @@ function setCharset(mimeType: string): string {
  * @returns The MIME type, with a charset for text-like types.
  */
 export function getMimeType(extension: string): string {
+    const resolved = _resolvedTypes.get(extension);
+
+    if (resolved)
+        return resolved;
+
     const ext = extension
         .replace(/^.*[./\\]/, "")
         .toLowerCase();
@@ -148,7 +156,13 @@ export function getMimeType(extension: string): string {
         throw new Error(`Unsupported extension => ${ext}`);
     }
 
-    return setCharset(mimeType);
+    const value = setCharset(mimeType);
+
+    // Only plain extensions are remembered, never file paths.
+    if (ext === extension)
+        _resolvedTypes.set(ext, value);
+
+    return value;
 }
 
 /**

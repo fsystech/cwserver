@@ -21,10 +21,11 @@
 // The bare application core (lib/server-core.ts), without the cwserver layer on top.
 import 'mocha';
 import expect from 'expect';
-import type { AddressInfo } from 'net';
+import { connect, type AddressInfo } from 'net';
 import { App, IApplication } from '../../lib/server-core';
 import { Session } from '../../lib/session';
 import { expectThrow, expectReject } from '../support/assert';
+import { Context } from '../../lib/context';
 
 /** Records the app's error events and answers 500, so no error goes unhandled. */
 function collectErrors(app: IApplication): string[] {
@@ -259,5 +260,111 @@ describe("regressions", () => {
         } finally {
             await app.shutdownAsync();
         }
+    });
+});
+
+describe("context lifetime", () => {
+    const ctxOf = (req: any, res: any) => new Context(null as any, req, res);
+    let app: IApplication;
+
+    afterEach(async () => {
+        if (app && app.isRunning) await app.shutdownAsync();
+    });
+
+    it("keeps writing after the headers are sent", async () => {
+        app = App();
+        app.use((req, res) => {
+            const ctx = ctxOf(req, res);
+            ctx.write("a");
+            expect(ctx.isDisposed).toBe(false);
+            ctx.write("b");
+            ctx.write("c");
+            res.end();
+        });
+        expect(await (await fetch(await start(app))).text()).toBe("abc");
+    });
+
+    it("answers every pipelined request", async () => {
+        app = App();
+        app.use((req, res) => {
+            const ctx = ctxOf(req, res);
+            if (req.path === "/slow") {
+                setTimeout(() => ctx.json({ path: "/slow" }), 50);
+                return;
+            }
+            // the response has no socket yet: "/slow" is still using it
+            expect(res.socket).toBeNull();
+            ctx.json({ path: req.path });
+        });
+        const { port } = new URL(await start(app));
+        const text = await new Promise<string>((resolve, reject) => {
+            let data = "";
+            const socket = connect(Number(port), "localhost", () => {
+                socket.write("GET /slow HTTP/1.1\r\nHost: x\r\n\r\nGET /fast HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+            });
+            socket.on("data", chunk => data += chunk);
+            socket.on("error", reject);
+            socket.on("close", () => resolve(data));
+        });
+        expect(text).toContain('{"path":"/slow"}');
+        expect(text).toContain('{"path":"/fast"}');
+    });
+
+    it("is disposed once the client disconnects", async () => {
+        app = App();
+        const closed = new Promise<boolean[]>((resolve) => {
+            app.use((req, res) => {
+                const ctx = ctxOf(req, res);
+                const before = ctx.isDisposed;
+                res.once("close", () => resolve([before, ctx.isDisposed, res.isAlive]));
+                client.destroy();
+            });
+        });
+        const { port } = new URL(await start(app));
+        const client = connect(Number(port), "localhost", () => client.write("GET / HTTP/1.1\r\nHost: x\r\n\r\n"));
+        client.on("error", () => void 0);
+        expect(await closed).toEqual([false, true, false]);
+    });
+
+    it("can be disposed twice", async () => {
+        app = App();
+        app.use((req, res) => {
+            const ctx = ctxOf(req, res);
+            ctx.json({ ok: true });
+            res.once("close", () => {
+                expect(ctx.dispose()).toBeDefined();
+                expect(ctx.dispose()).toBeUndefined();
+            });
+        });
+        expect((await fetch(await start(app))).status).toBe(200);
+    });
+
+    it("reports a compression failure while the client is connected", async () => {
+        app = App();
+        let reported: Error = null as any;
+        app.use((req, res: any) => res._onCompressionError(new Error("pipeline failed"), (err: Error) => { reported = err; }));
+        expect((await fetch(await start(app))).status).toBe(500);
+        expect(reported).toBeInstanceOf(Error);
+    });
+
+    it("shuts down while a request is still open", async () => {
+        app = App();
+        const open = new Promise<void>(resolve => app.use(() => resolve()));
+        const { port } = new URL(await start(app));
+        const client = connect(Number(port), "localhost", () => client.write("GET / HTTP/1.1\r\nHost: x\r\n\r\n"));
+        client.on("error", () => void 0);
+        await open;
+        await app.shutdownAsync();
+        expect(app.isRunning).toBe(false);
+    });
+
+    it("sends the byte length of multi-byte string bodies", async () => {
+        app = App();
+        app.use((req, res) => req.path === "/json" ? res.json({ v: "é漢😀" }) : res.send("é漢😀"));
+        const base = await start(app);
+        const text = await fetch(base);
+        expect(text.headers.get("content-length")).toBe("9");
+        expect(await text.text()).toBe("é漢😀");
+        expect(await (await fetch(base + "/json")).json()).toEqual({ v: "é漢😀" });
     });
 });

@@ -36,7 +36,6 @@ import { Socket } from 'node:net';
 import { Request, type IRequest } from './request';
 import { Response, type IResponse } from './response';
 import { injectIncomingOutgoing } from './inject';
-import { _ctxManager } from './context';
 
 type onErrorFunc = (req: IRequest, res: IResponse, err?: Error | number) => void;
 export type NextFunction = (err?: any) => void;
@@ -574,7 +573,8 @@ class Application extends EventEmitter implements IApplication {
             listeningListener?.();
         });
 
-        // Track active connections for potential management or cleanup
+        // Track open connections so shutdown can destroy them. This runs once per connection, not per
+        // request. `closeAllConnections()` is no replacement: it skips upgraded (WebSocket) sockets.
         this._httpServer.on('connection', (socket: Socket) => {
 
             this._connections.add(socket);
@@ -631,18 +631,12 @@ class Application extends EventEmitter implements IApplication {
                 response.method = request.method;
             }
 
-            response.once('close', (...args: any[]): void => {
-                response.isAlive = false;
-
-                if (!this._isDebug) {
-                    _ctxManager.removeContext(request.id);
-                } else {
-                    this.emit('response-end', request, response);
-                }
-
-            });
-
             if (this._isDebug) {
+
+                response.once('close', (): void => {
+                    this.emit('response-end', request, response);
+                });
+
                 this.emit('request-begain', request);
             }
 

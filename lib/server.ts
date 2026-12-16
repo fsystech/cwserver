@@ -43,7 +43,7 @@ import { Logger, ILogger, ShadowLogger } from "./logger";
 import { IncomingHttpHeaders } from "node:http";
 import { _mimeType } from "./http-mime-types";
 import { AppView } from "./app-view";
-import { _ctxManager, type IContext } from "./context";
+import { Context, type IContext } from "./context";
 import { Session, type ISession } from "./session";
 import defaultHeaders from "./default-headers";
 import { Bundler } from "./app-bundler";
@@ -1350,7 +1350,7 @@ export class CwServer implements ICwServer {
         next: NextFunction
     ): IContext {
 
-        const context = _ctxManager.create(
+        const context = new Context(
             this, req, res
         );
 
@@ -1606,7 +1606,8 @@ export class CwServer implements ICwServer {
             throw new Error("Invalid argument defined...");
         }
 
-        if (ctx.isDisposed) {
+        // Nothing can be transferred once the headers are sent.
+        if (ctx.isDisposed || ctx.res.headersSent) {
             return;
         }
 
@@ -1914,24 +1915,11 @@ export function initilizeServer(appRoot: string, wwwName?: string): IAppUtility 
                 _server.log.success(`${req.method} ${req.path}`);
             }).on("response-end", (req: IRequest, res: IResponse): void => {
 
-                const ctx = _ctxManager.getMyContext(req.id);
-                if (ctx && !ctx.isDisposed) {
-
-                    if (res.statusCode && HttpStatus.isErrorCode(res.statusCode)) {
-                        _server.log.error(`Send ${res.statusCode} ${ctx.path}`);
-                    } else {
-                        _server.log.success(`Send ${res.statusCode} ${ctx.path}`);
-                    }
-
+                if (HttpStatus.isErrorCode(res.statusCode)) {
+                    _server.log.error(`Send ${res.statusCode} ${req.path}`);
+                } else {
+                    _server.log.success(`Send ${res.statusCode} ${req.path}`);
                 }
-
-                return _ctxManager.removeContext(req.id);
-            });
-
-        } else {
-
-            _app.on("response-end", (req: IRequest, res: IResponse): void => {
-                return _ctxManager.removeContext(req.id);
             });
 
         }

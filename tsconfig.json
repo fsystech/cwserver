@@ -10,9 +10,9 @@
     "types": [
       "node"
     ],
-    "target": "es6",
+    "target": "es2021",
     "lib": [
-      "es6"
+      "es2021"
     ],
     "noEmitOnError": true,
     "noImplicitAny": true,

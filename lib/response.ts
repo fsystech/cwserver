@@ -428,7 +428,6 @@ const _gzipAsync = promisify(_zlib.gzip);
 const _brotliAsync = promisify(_zlib.brotliCompress);
 
 export class Response extends ServerResponse implements IResponse {
-    private _isAlive: boolean | undefined;
     private _method: string | undefined;
     private _cleanSocket: boolean | undefined;
     private _statusCode: number | undefined;
@@ -480,23 +479,13 @@ export class Response extends ServerResponse implements IResponse {
     /**
      * Indicates whether the response is still considered alive (usable) for further processing.
      *
-     * @returns True unless it has been explicitly marked as not alive; defaults to true.
+     * `this.socket` is not checked: it is null while a pipelined request waits for its turn. Node marks
+     * the response destroyed when it closes.
+     *
+     * @returns False once the response is closed or the client connection is gone.
      */
     public get isAlive(): boolean {
-        if (this._isAlive !== undefined)
-            return this._isAlive;
-
-        this._isAlive = true;
-        return this._isAlive;
-    }
-
-    /**
-     * Marks the response as alive or no longer alive.
-     *
-     * @param val The alive flag to store.
-     */
-    public set isAlive(val: boolean) {
-        this._isAlive = val;
+        return !this.destroyed && !this.req?.socket?.destroyed;
     }
 
     /**
@@ -670,13 +659,10 @@ export class Response extends ServerResponse implements IResponse {
                 throw new TypeError(`Unsupported response body type: ${typeof chunk}.`);
         }
 
-        const buffer = Buffer.isBuffer(chunk)
-            ? chunk
-            : Buffer.from(chunk, "utf8");
+        this.set("Content-Length", Buffer.byteLength(chunk));
 
-        this.set("Content-Length", buffer.length);
-
-        this.end(buffer);
+        // A string is sent as is: Node joins it with the headers into a single socket write.
+        this.end(chunk);
 
         // pipeline(
         //     Readable.from([buffer]), this,
@@ -789,7 +775,7 @@ export class Response extends ServerResponse implements IResponse {
      * @returns True if the response is not alive or an error response was sent; false otherwise.
      */
     public sendIfError(err?: any): boolean {
-        if (!this.isAlive)
+        if (this.headersSent || !this.isAlive)
             return true;
 
         if (!err || !Util.isError(err))
@@ -815,12 +801,8 @@ export class Response extends ServerResponse implements IResponse {
         next?: (error: Error) => void
     ): void {
 
-        const buffer = Buffer.from(
-            JSON.stringify(body), "utf8"
-        );
-
         return this._compressData(
-            buffer, "json", compress, next
+            JSON.stringify(body), "json", compress, next
         );
 
     }
@@ -841,10 +823,8 @@ export class Response extends ServerResponse implements IResponse {
         next?: (error: Error) => void
     ): void {
 
-        const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data);
-
         return this._compressData(
-            buffer, contentType, compress, next
+            data, contentType, compress, next
         );
     }
 
@@ -859,7 +839,7 @@ export class Response extends ServerResponse implements IResponse {
      * - BROTLI
      *
      * @private
-     * @param {Buffer} buffer - The response payload.
+     * @param {string | Buffer} data - The response payload.
      * @param {string} contentType - The MIME type or file extension used to determine the response Content-Type.
      * @param {CompressionType} [compress] - The compression algorithm to apply.
      * @param {(err: Error) => void} [next] - Invoked if compression fails.
@@ -867,7 +847,7 @@ export class Response extends ServerResponse implements IResponse {
      * @throws {Error} Thrown if the specified compression algorithm is not supported.
      */
     private _compressData(
-        buffer: Buffer,
+        data: string | Buffer,
         contentType: string,
         compress?: CompressionType,
         next?: (err: Error) => void
@@ -877,7 +857,7 @@ export class Response extends ServerResponse implements IResponse {
             throw new Error("Header already flushed.");
         }
 
-        const contentLength = buffer.length;
+        const contentLength = Buffer.byteLength(data);
 
         const shouldCompress = !compress ? false : (
             contentLength >= COMPRESSION_THRESHOLD
@@ -889,7 +869,7 @@ export class Response extends ServerResponse implements IResponse {
 
             this.status(statusCode, getCommonHeader(
                 _mimeType.getMimeType(contentType), contentLength
-            )).end(buffer);
+            )).end(data); // a string is joined with the headers into a single socket write
 
             return;
         }
@@ -897,6 +877,8 @@ export class Response extends ServerResponse implements IResponse {
         if (!(compress === 'gzip' || compress === "br")) {
             throw new Error(`This compression type "${compress}" not supported.`);
         }
+
+        const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data);
 
         if (contentLength <= DEFAULT_MAX_MEMORY_COMPRESS_SIZE) {
 

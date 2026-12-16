@@ -258,6 +258,10 @@ describe("HTTP helpers", () => {
         expect(abs.auth).toBe("user:pw");
         expect(abs.port).toBe("8080");
         expect(parseUrl("http://[bad").pathname).toBeNull();
+        // the plain-path shortcut must agree with the URL parser, and never swallow dot segments
+        for (const p of ["/", "/a", "/a/", "/a-b_c/x.min.js", "/a/../b", "/a/./b", "/.env", "/a//b", "/a b", "/%2e%2e/a", "/a?x=1", "/a#h", "/a\\b", "/é"]) {
+            expect(parseUrl(p).pathname).toBe(new URL(p, "http://localhost").pathname);
+        }
     });
 
     it("manages default headers", () => {

@@ -350,14 +350,14 @@ export interface IContext {
 }
 
 export class Context implements IContext {
-    private _isDisposed: boolean = false;
     /**
-     * Indicates whether this context has been disposed.
+     * Indicates whether this context can no longer be used. Sent headers do not dispose a context:
+     * a streaming handler keeps calling `write()` after the first chunk.
      *
-     * @returns True if dispose has been called.
+     * @returns True if dispose has been called or the response is closed.
      */
     public get isDisposed(): boolean {
-        return this._isDisposed;
+        return !this._res || !this._res.isAlive;
     }
     public error: string = undefined;
     public errorPage: string = "";
@@ -411,11 +411,11 @@ export class Context implements IContext {
      * @returns The next handler function.
      */
     public get next(): CtxNext {
-        if (!this._isDisposed && this._next)
+        if (!this.isDisposed && this._next)
             return this._next;
 
         return (code?: number, transfer?: boolean): void => {
-            if (this._isDisposed) return;
+            if (this.isDisposed) return;
             // Unreachable....
         };
     }
@@ -453,7 +453,7 @@ export class Context implements IContext {
      * @param err The error to record.
      */
     public addError(err: NodeJS.ErrnoException | Error): void {
-        if (!this._isDisposed) {
+        if (!this.isDisposed) {
             this._server.addError(this, err);
         }
     }
@@ -465,7 +465,7 @@ export class Context implements IContext {
      * @param err The error to record and handle.
      */
     public transferError(err: NodeJS.ErrnoException | Error): void {
-        if (!this._isDisposed) {
+        if (!this.isDisposed) {
             this._server.addError(this, err);
             return this._server.transferRequest(this, 500);
         }
@@ -479,7 +479,7 @@ export class Context implements IContext {
      * @param next Callback to run when there is no error.
      */
     public handleError(err: NodeJS.ErrnoException | Error | null | undefined, next: () => void): void {
-        if (!this._isDisposed && !this._res.headersSent) {
+        if (!this.isDisposed && !this._res.headersSent) {
             if (Util.isError(err)) {
                 return this.transferError(err);
             }
@@ -499,7 +499,7 @@ export class Context implements IContext {
      * @param body Object to serialize as JSON.
      */
     public json(body: Record<string, any>): void {
-        if (this._isDisposed)
+        if (this.isDisposed)
             return;
 
         this._res.json(
@@ -523,7 +523,7 @@ export class Context implements IContext {
      * @param original The standard payload returned when debug mode is disabled.
      */
     public jsonIfDebug(debug: Record<string, any>, original: Record<string, any>): void {
-        if (this._isDisposed)
+        if (this.isDisposed)
             return;
 
         const encoding = this._req.acceptEncoding();
@@ -557,7 +557,7 @@ export class Context implements IContext {
      * @returns void
      */
     public sendBadRequest(body?: Record<string, any> | string): void {
-        if (this._isDisposed)
+        if (this.isDisposed)
             return;
 
         if (this._server.isDebug) {
@@ -582,7 +582,7 @@ export class Context implements IContext {
      * @param force If true, prevents caching of the redirect.
      */
     public redirect(url: string, force?: boolean): void {
-        if (!this._isDisposed) {
+        if (!this.isDisposed) {
             this._res.status(302).redirect(url, force);
         }
     }
@@ -593,7 +593,7 @@ export class Context implements IContext {
      * @param chunk Data to write.
      */
     public write(chunk: Buffer | string | number | boolean | { [key: string]: any }): void {
-        if (!this._isDisposed) {
+        if (!this.isDisposed) {
             return this._res.write(chunk), void 0;
         }
     }
@@ -605,7 +605,7 @@ export class Context implements IContext {
      * @param path Target path, or numeric status code.
      */
     public transferRequest(path: string | number): void {
-        if (!this._isDisposed) {
+        if (!this.isDisposed) {
             return this._server.transferRequest(this, path);
         }
     }
@@ -617,7 +617,7 @@ export class Context implements IContext {
      */
     public signOut(): IContext {
 
-        if (!this._isDisposed) {
+        if (!this.isDisposed) {
 
             this._res.cookie(this._server.config.session.cookie, "", {
                 expires: -1
@@ -639,7 +639,7 @@ export class Context implements IContext {
      */
     public setSession(loginId: string, roleId: string, userData: any): IContext {
 
-        if (!this._isDisposed) {
+        if (!this.isDisposed) {
 
             this._server.setSession(
                 this, loginId, roleId, userData
@@ -656,10 +656,8 @@ export class Context implements IContext {
      * @returns The request id if disposed now, or undefined if it was already disposed.
      */
     public dispose(): string | void {
-        if (this._isDisposed)
+        if (!this._res)
             return;
-
-        this._isDisposed = true;
 
         this._next = null;
 
@@ -678,105 +676,3 @@ export class Context implements IContext {
         return id;
     }
 }
-
-class ContextManager {
-    private _contexts: Map<string, IContext>;
-
-    /**
-     * Creates the manager with an empty context map.
-     */
-    constructor() {
-        this._contexts = new Map();
-    }
-
-    /**
-     * Disposes the context and removes it from the registry by its request id.
-     *
-     * @param ctx The context to dispose.
-     */
-    public disposeContext(ctx: IContext): void {
-        const reqId = ctx.dispose();
-
-        if (reqId) {
-            this._contexts.delete(reqId);
-        }
-
-    }
-
-    /**
-     * Looks up a registered context by request id.
-     *
-     * @param id Request id.
-     * @returns The matching context, or undefined if none.
-     */
-    public getMyContext(id: string): IContext | undefined {
-        return this._contexts.get(id);
-    }
-
-    /**
-     * Disposes and unregisters the context for the given request id, if present.
-     *
-     * @param id Request id.
-     */
-    public removeContext(id: string): void {
-        const ctx = this._contexts.get(id);
-
-        if (ctx) {
-            this.disposeContext(ctx);
-        }
-    }
-
-    /**
-     * Gets the context for the request id, creating and registering a new one if none exists.
-     *
-     * @param server Owning server.
-     * @param req Incoming request.
-     * @param res Outgoing response.
-     * @returns The existing or newly created context.
-     */
-    public getContext(server: ICwServer, req: IRequest, res: IResponse): IContext {
-        let ctx: IContext = this._contexts.get(req.id);
-
-        if (!ctx) {
-            ctx = new Context(server, req, res);
-            this._contexts.set(req.id, ctx);
-        }
-
-        return ctx;
-    }
-
-    /**
-     * Instantiates a new request context, registers it in the context map by request ID, 
-     * and returns the newly created instance.
-     *
-     * @param server Owning server instance handling the request.
-     * @param req Incoming HTTP request.
-     * @param res Outgoing HTTP response.
-     * @returns The newly created request context.
-     */
-    public create(server: ICwServer, req: IRequest, res: IResponse) {
-        const ctx = new Context(server, req, res);
-        this._contexts.set(req.id, ctx);
-        return ctx;
-    }
-}
-
-class ContextManagerStatic {
-    private static _instance: ContextManager = null;
-
-    /**
-     * Returns the singleton ContextManager, creating it on first call.
-     *
-     * @returns The shared ContextManager.
-     */
-    public static getInstance(): ContextManager {
-
-        if (this._instance === null) {
-            this._instance = new ContextManager();
-        }
-
-        return this._instance;
-    }
-}
-
-export const _ctxManager = ContextManagerStatic.getInstance();
