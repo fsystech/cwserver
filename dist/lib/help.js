@@ -31,6 +31,11 @@ const UNSAFE_PATH_CHARS_RE = /[%=<>&]/g;
 /** Matches an absolute (`scheme://`) or protocol-relative (`//`) URL. */
 const SCHEME_SLASHES_RE = /^(?:[a-z][a-z\d+.-]*:)?\/\//i;
 /**
+ * Matches a plain path that `new URL()` would return unchanged: no query, escapes, empty segments or
+ * segments starting with a dot.
+ */
+const PLAIN_PATH_RE = /^(?:\/[\w-][\w.-]*)+\/?$/;
+/**
  * Parses an HTTP `Cookie` header into a dictionary of cookie names and values.
  *
  * @param cook - The cookie data. This may be:
@@ -97,6 +102,14 @@ function parseUrl(urlStr) {
             query: {}
         });
     }
+    if (urlStr === "/" || PLAIN_PATH_RE.test(urlStr)) {
+        return {
+            auth: null, hash: null, host: null, hostname: null, port: null,
+            href: urlStr, path: urlStr, pathname: urlStr,
+            protocol: null, search: null, slashes: false,
+            query: Object.create(null)
+        };
+    }
     try {
         const hasSlashes = SCHEME_SLASHES_RE.test(urlStr);
         const isRelative = !hasSlashes;
@@ -135,7 +148,7 @@ function parseUrl(urlStr) {
             query
         };
     }
-    catch (_a) {
+    catch {
         return Object.create({
             pathname: null,
             query: {}

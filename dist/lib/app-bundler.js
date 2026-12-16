@@ -51,15 +51,6 @@ var __importStar = (this && this.__importStar) || (function () {
         return result;
     };
 })();
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.Bundler = exports.__moduleName = void 0;
 // 4:48 PM 5/3/2020
@@ -169,56 +160,54 @@ class Bundlew {
      * @returns Promise resolving to the file info: normalised name, absolute path, mtime, whether it changed since
      *   lchangeTime, and the owner flag.
      */
-    static getFileInfoAsync(server, file, lchangeTime) {
-        return __awaiter(this, void 0, void 0, function* () {
-            let fname = file;
-            let iCwn = false;
-            if (fname.indexOf("|") > 0) {
-                const spl = fname.split("|");
-                fname = spl[0];
-                if (spl[1] === "__owner__")
-                    iCwn = true;
-                spl.length = 0;
-            }
-            if (/\$/gi.test(fname) === false) {
-                fname = `$root/$public/${fname}`;
-            }
-            let absolute = "";
-            let allowedRoot = "";
-            if (/\$virtual/gi.test(fname)) {
-                absolute = _path.resolve(fname.replace(/\$.+?\//gi, (m) => {
-                    const vinfo = server.virtualInfo(`/${m.split("_")[1].replace("/", "")}`);
-                    if (!vinfo)
-                        throw new Error(`No virtual info found for ${fname}`);
-                    allowedRoot = vinfo.root;
-                    return `${vinfo.root}/`;
-                }));
-            }
-            else {
-                absolute = server.formatPath(fname, true);
-                allowedRoot = server.getRoot();
-            }
-            // Defense in depth: never serve a file outside the application root
-            // (or the matching virtual directory root), even if the file list contains `..`.
-            if (!allowedRoot || !_isInside(allowedRoot, absolute)) {
-                throw new Error(`Access denied\r\nPath:${absolute}\r\nName:${fname}`);
-            }
-            const desc = yield Bundel.fi.statAsync(absolute);
-            if (!desc.exists || !desc.stats)
-                throw new Error(`No file found\r\nPath:${absolute}\r\nName:${fname}`);
-            const changeTime = desc.stats.mtime.getTime();
-            fname = fname.replace(/\$.+?\//gi, "");
-            if (fname.charAt(0) !== '/') {
-                fname = `/${fname}`;
-            }
-            return {
-                name: fname,
-                absolute,
-                changeTime,
-                isChange: lchangeTime === 0 ? true : changeTime > lchangeTime,
-                iCwn
-            };
-        });
+    static async getFileInfoAsync(server, file, lchangeTime) {
+        let fname = file;
+        let iCwn = false;
+        if (fname.indexOf("|") > 0) {
+            const spl = fname.split("|");
+            fname = spl[0];
+            if (spl[1] === "__owner__")
+                iCwn = true;
+            spl.length = 0;
+        }
+        if (/\$/gi.test(fname) === false) {
+            fname = `$root/$public/${fname}`;
+        }
+        let absolute = "";
+        let allowedRoot = "";
+        if (/\$virtual/gi.test(fname)) {
+            absolute = _path.resolve(fname.replace(/\$.+?\//gi, (m) => {
+                const vinfo = server.virtualInfo(`/${m.split("_")[1].replace("/", "")}`);
+                if (!vinfo)
+                    throw new Error(`No virtual info found for ${fname}`);
+                allowedRoot = vinfo.root;
+                return `${vinfo.root}/`;
+            }));
+        }
+        else {
+            absolute = server.formatPath(fname, true);
+            allowedRoot = server.getRoot();
+        }
+        // Defense in depth: never serve a file outside the application root
+        // (or the matching virtual directory root), even if the file list contains `..`.
+        if (!allowedRoot || !_isInside(allowedRoot, absolute)) {
+            throw new Error(`Access denied\r\nPath:${absolute}\r\nName:${fname}`);
+        }
+        const desc = await Bundel.fi.statAsync(absolute);
+        if (!desc.exists || !desc.stats)
+            throw new Error(`No file found\r\nPath:${absolute}\r\nName:${fname}`);
+        const changeTime = desc.stats.mtime.getTime();
+        fname = fname.replace(/\$.+?\//gi, "");
+        if (fname.charAt(0) !== '/') {
+            fname = `/${fname}`;
+        }
+        return {
+            name: fname,
+            absolute,
+            changeTime,
+            isChange: lchangeTime === 0 ? true : changeTime > lchangeTime,
+            iCwn
+        };
     }
     /**
      * Resolves info for every file in a comma-separated bundle list in parallel. Returns an empty list
@@ -231,17 +220,13 @@ class Bundlew {
      * @returns Promise resolving to an array of file info objects, one per bundle entry (empty when revalidation is
      *   skipped).
      */
-    static getBundleInfoAsync(server, str, lastChangeTime, hasCacheFile) {
-        return __awaiter(this, void 0, void 0, function* () {
-            if (hasCacheFile && !server.config.bundler.reValidate) {
-                return [];
-            }
-            const lchangeTime = typeof (lastChangeTime) === "number" ? lastChangeTime : 0;
-            const files = str.split(",");
-            return yield Promise.all(files.map((file) => __awaiter(this, void 0, void 0, function* () {
-                return yield this.getFileInfoAsync(server, file, lchangeTime);
-            })));
-        });
+    static async getBundleInfoAsync(server, str, lastChangeTime, hasCacheFile) {
+        if (hasCacheFile && !server.config.bundler.reValidate) {
+            return [];
+        }
+        const lchangeTime = typeof (lastChangeTime) === "number" ? lastChangeTime : 0;
+        const files = str.split(",");
+        return await Promise.all(files.map(async (file) => await this.getFileInfoAsync(server, file, lchangeTime)));
     }
     /**
      * Reads one bundle file and returns its buffers, prefixed with a file name comment. For owner files it
@@ -252,25 +237,23 @@ class Bundlew {
      * @param copyBuff Pre-encoded copyright text inserted before owner files.
      * @returns Promise resolving to the array of buffers for this file, or null if the context was disposed.
      */
-    static _readFileAsync(ctx, inf, copyBuff) {
-        return __awaiter(this, void 0, void 0, function* () {
-            if (ctx.isDisposed)
-                return null;
-            const result = [];
-            result.push(Buffer.from(`\r\n// ${inf.name}\r\n`));
-            if (inf.iCwn === true) {
-                result.push(copyBuff);
-                if (!inf.name.includes(".min.")) {
-                    const data = yield _fsp.readFile(inf.absolute, "utf8");
-                    result.push(Buffer.from(data
-                        .replace(/\/\*[\s\S]*?\*\/|([^\\:]|^)\/\/.*$/gm, "")
-                        .replace(/^\s*$(?:\r\n?|\n)/gm, "")));
-                    return result;
-                }
+    static async _readFileAsync(ctx, inf, copyBuff) {
+        if (ctx.isDisposed)
+            return null;
+        const result = [];
+        result.push(Buffer.from(`\r\n// ${inf.name}\r\n`));
+        if (inf.iCwn === true) {
+            result.push(copyBuff);
+            if (!inf.name.includes(".min.")) {
+                const data = await _fsp.readFile(inf.absolute, "utf8");
+                result.push(Buffer.from(data
+                    .replace(/\/\*[\s\S]*?\*\/|([^\\:]|^)\/\/.*$/gm, "")
+                    .replace(/^\s*$(?:\r\n?|\n)/gm, "")));
+                return result;
             }
-            result.push(yield _fsp.readFile(inf.absolute));
-            return result;
-        });
+        }
+        result.push(await _fsp.readFile(inf.absolute));
+        return result;
     }
     /**
      * Reads all bundle files in parallel and concatenates them into a single buffer array, preceded by a
@@ -281,27 +264,25 @@ class Bundlew {
      * @param copyright Copyright text inserted before owner files.
      * @returns Promise resolving to the combined buffer array, or null if the context was disposed.
      */
-    static readBufferAsync(ctx, files, copyright) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const out = new app_static_1.BufferArray();
-            let istr = _getInfo();
-            for (let index = 0, l = files.length; index < l; index++) {
-                const inf = files[index];
-                istr += `// ${index + 1}==>${inf.name}\r\n`;
+    static async readBufferAsync(ctx, files, copyright) {
+        const out = new app_static_1.BufferArray();
+        let istr = _getInfo();
+        for (let index = 0, l = files.length; index < l; index++) {
+            const inf = files[index];
+            istr += `// ${index + 1}==>${inf.name}\r\n`;
+        }
+        istr += "// Generated on- " + new Date().toString() + "\r\n";
+        out.push(Buffer.from(istr));
+        const copyBuff = Buffer.from(copyright);
+        const buffers = await Promise.all(files.map((inf) => this._readFileAsync(ctx, inf, copyBuff)));
+        if (ctx.isDisposed)
+            return null;
+        for (const list of buffers) {
+            if (list) {
+                out.push(list);
             }
-            istr += "// Generated on- " + new Date().toString() + "\r\n";
-            out.push(Buffer.from(istr));
-            const copyBuff = Buffer.from(copyright);
-            const buffers = yield Promise.all(files.map((inf) => this._readFileAsync(ctx, inf, copyBuff)));
-            if (ctx.isDisposed)
-                return null;
-            for (const list of buffers) {
-                if (list) {
-                    out.push(list);
-                }
-            }
-            return out;
-        });
+        }
+        return out;
     }
     /**
      * Decrypts the encrypted file list from the request and strips line breaks and whitespace. Responds
@@ -328,52 +309,50 @@ class Bundlew {
      * @param ctx Request context whose query supplies the content type (ct) and encrypted file list (g).
      * @param isGzip Whether the client accepts gzip encoding.
      */
-    static createMemmoryAsync(server, ctx, isGzip) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const ct = ctx.req.query.ct;
-            const str = ctx.req.query.g;
-            if (!str || !ct) {
-                return ctx.next(404);
-            }
-            const cte = this.getContentType(ct.toString());
-            if (cte === ContentType.UNKNOWN)
-                return ctx.next(404);
-            const desc = this.decryptFilePath(server, ctx, str.toString());
-            if (!desc)
+    static async createMemmoryAsync(server, ctx, isGzip) {
+        const ct = ctx.req.query.ct;
+        const str = ctx.req.query.g;
+        if (!str || !ct) {
+            return ctx.next(404);
+        }
+        const cte = this.getContentType(ct.toString());
+        if (cte === ContentType.UNKNOWN)
+            return ctx.next(404);
+        const desc = this.decryptFilePath(server, ctx, str.toString());
+        if (!desc)
+            return;
+        const cngHander = http_cache_1.HttpCache.getChangedHeader(ctx.req.headers);
+        try {
+            const files = await this.getBundleInfoAsync(server, desc.toString(), cngHander.sinceModify, false);
+            if (ctx.isDisposed)
                 return;
-            const cngHander = http_cache_1.HttpCache.getChangedHeader(ctx.req.headers);
-            try {
-                const files = yield this.getBundleInfoAsync(server, desc.toString(), cngHander.sinceModify, false);
-                if (ctx.isDisposed)
-                    return;
-                let hasChanged = true;
-                if (cngHander.sinceModify) {
-                    hasChanged = files.some(a => a.isChange === true);
-                }
-                http_cache_1.HttpCache.writeCacheHeader(ctx.res, {
-                    lastChangeTime: Date.now()
-                }, server.config.cacheHeader);
-                if (!hasChanged) {
-                    ctx.res.status(304, { 'Content-Type': this.getResponseContentType(cte) });
-                    return ctx.res.end(), void 0;
-                }
-                const buffer = yield this.readBufferAsync(ctx, files, server.copyright());
-                if (buffer == null || ctx.isDisposed)
-                    return;
-                ctx.req.setSocketNoDelay(true);
-                if (isGzip === false || !server.config.bundler.compress) {
-                    ctx.res.status(200, {
-                        'Content-Type': this.getResponseContentType(cte),
-                        'Content-Length': buffer.length
-                    });
-                    return ctx.res.end(buffer.data), buffer.dispose();
-                }
-                return ctx.res.compress(buffer.data, cte === ContentType.JS ? "js" : 'css', "gzip");
+            let hasChanged = true;
+            if (cngHander.sinceModify) {
+                hasChanged = files.some(a => a.isChange === true);
             }
-            catch (ex) {
-                ctx.transferError(ex);
+            http_cache_1.HttpCache.writeCacheHeader(ctx.res, {
+                lastChangeTime: Date.now()
+            }, server.config.cacheHeader);
+            if (!hasChanged) {
+                ctx.res.status(304, { 'Content-Type': this.getResponseContentType(cte) });
+                return ctx.res.end(), void 0;
             }
-        });
+            const buffer = await this.readBufferAsync(ctx, files, server.copyright());
+            if (buffer == null || ctx.isDisposed)
+                return;
+            ctx.req.setSocketNoDelay(true);
+            if (isGzip === false || !server.config.bundler.compress) {
+                ctx.res.status(200, {
+                    'Content-Type': this.getResponseContentType(cte),
+                    'Content-Length': buffer.length
+                });
+                return ctx.res.end(buffer.data), buffer.dispose();
+            }
+            return ctx.res.compress(buffer.data, cte === ContentType.JS ? "js" : 'css', "gzip");
+        }
+        catch (ex) {
+            ctx.transferError(ex);
+        }
     }
     /**
      * Sends a cached bundle from memory, replying 304 when the ETag or Last-Modified validators match.
@@ -425,16 +404,14 @@ class Bundlew {
      * @param lastChangeTime Modification time stored with the cache entry.
      * @param size Cache file size in bytes stored with the entry.
      */
-    static _holdCacheAsync(cacheKey, cachePath, lastChangeTime, size) {
-        return __awaiter(this, void 0, void 0, function* () {
-            if (Bundel.cache.has(cacheKey))
-                return;
-            const data = yield _fsp.readFile(cachePath);
-            Bundel.cache.set(cacheKey, {
-                lastChangeTime,
-                cfileSize: size,
-                bundleData: data
-            });
+    static async _holdCacheAsync(cacheKey, cachePath, lastChangeTime, size) {
+        if (Bundel.cache.has(cacheKey))
+            return;
+        const data = await _fsp.readFile(cachePath);
+        Bundel.cache.set(cacheKey, {
+            lastChangeTime,
+            cfileSize: size,
+            bundleData: data
         });
     }
     /**
@@ -446,142 +423,140 @@ class Bundlew {
      * @param ctx Request context whose query supplies the cache key (ck), content type (ct) and encrypted file list
      *   (g).
      */
-    static createServerFileCacheAsync(server, ctx) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const cacheKey = ctx.req.query.ck;
-            const ct = ctx.req.query.ct;
-            const str = ctx.req.query.g;
-            if (!str || !cacheKey || !ct) {
-                return ctx.next(404);
-            }
-            const cte = this.getContentType(ct.toString());
-            if (cte === ContentType.UNKNOWN)
-                return ctx.next(404);
-            const desc = this.decryptFilePath(server, ctx, str.toString());
-            if (!desc)
+    static async createServerFileCacheAsync(server, ctx) {
+        const cacheKey = ctx.req.query.ck;
+        const ct = ctx.req.query.ct;
+        const str = ctx.req.query.g;
+        if (!str || !cacheKey || !ct) {
+            return ctx.next(404);
+        }
+        const cte = this.getContentType(ct.toString());
+        if (cte === ContentType.UNKNOWN)
+            return ctx.next(404);
+        const desc = this.decryptFilePath(server, ctx, str.toString());
+        if (!desc)
+            return;
+        const useFullOptimization = server.config.useFullOptimization;
+        const { cachpath, memCacheKey } = this.getCachePath(server, desc.toString(), cte, cacheKey.toString());
+        if (useFullOptimization && Bundel.cache.has(memCacheKey)) {
+            return this._sendFromMemCache(ctx, cte, Bundel.cache.get(memCacheKey));
+        }
+        const cngHander = http_cache_1.HttpCache.getChangedHeader(ctx.req.headers);
+        try {
+            const fdesc = await Bundel.fi.statAsync(cachpath);
+            if (ctx.isDisposed)
                 return;
-            const useFullOptimization = server.config.useFullOptimization;
-            const { cachpath, memCacheKey } = this.getCachePath(server, desc.toString(), cte, cacheKey.toString());
-            if (useFullOptimization && Bundel.cache.has(memCacheKey)) {
-                return this._sendFromMemCache(ctx, cte, Bundel.cache.get(memCacheKey));
+            let lastChangeTime = 0, cfileSize = 0;
+            if (fdesc.exists && fdesc.stats) {
+                cfileSize = fdesc.stats.size;
+                lastChangeTime = fdesc.stats.mtime.getTime();
             }
-            const cngHander = http_cache_1.HttpCache.getChangedHeader(ctx.req.headers);
-            try {
-                const fdesc = yield Bundel.fi.statAsync(cachpath);
-                if (ctx.isDisposed)
-                    return;
-                let lastChangeTime = 0, cfileSize = 0;
-                if (fdesc.exists && fdesc.stats) {
-                    cfileSize = fdesc.stats.size;
-                    lastChangeTime = fdesc.stats.mtime.getTime();
-                }
-                const files = yield this.getBundleInfoAsync(server, desc.toString(), lastChangeTime, fdesc.exists);
-                if (ctx.isDisposed)
-                    return;
-                let hasChanged = true;
-                if (fdesc.exists) {
-                    hasChanged = files.some(a => a.isChange === true);
-                }
-                const etag = cfileSize !== 0 ? http_cache_1.HttpCache.getEtag(lastChangeTime, cfileSize) : undefined;
-                if (!hasChanged && fdesc.exists && (cngHander.etag || cngHander.sinceModify)) {
-                    let exit = false;
-                    if (etag && cngHander.etag) {
-                        if (cngHander.etag === etag) {
-                            http_cache_1.HttpCache.writeCacheHeader(ctx.res, {}, server.config.cacheHeader);
-                            ctx.res.status(304, { 'Content-Type': this.getResponseContentType(cte) }).send();
-                            return ctx.next(304);
-                        }
-                        exit = true;
-                    }
-                    if (cngHander.sinceModify && !exit) {
+            const files = await this.getBundleInfoAsync(server, desc.toString(), lastChangeTime, fdesc.exists);
+            if (ctx.isDisposed)
+                return;
+            let hasChanged = true;
+            if (fdesc.exists) {
+                hasChanged = files.some(a => a.isChange === true);
+            }
+            const etag = cfileSize !== 0 ? http_cache_1.HttpCache.getEtag(lastChangeTime, cfileSize) : undefined;
+            if (!hasChanged && fdesc.exists && (cngHander.etag || cngHander.sinceModify)) {
+                let exit = false;
+                if (etag && cngHander.etag) {
+                    if (cngHander.etag === etag) {
                         http_cache_1.HttpCache.writeCacheHeader(ctx.res, {}, server.config.cacheHeader);
                         ctx.res.status(304, { 'Content-Type': this.getResponseContentType(cte) }).send();
                         return ctx.next(304);
                     }
+                    exit = true;
                 }
-                if (!hasChanged && fdesc.exists) {
-                    http_cache_1.HttpCache.writeCacheHeader(ctx.res, {
-                        lastChangeTime,
-                        etag: http_cache_1.HttpCache.getEtag(lastChangeTime, cfileSize)
-                    }, server.config.cacheHeader);
-                    ctx.res.status(200, {
-                        'Content-Type': this.getResponseContentType(cte),
-                        'Content-Length': cfileSize,
-                        'x-served-from': 'file-cache'
-                    });
-                    if (server.config.bundler.compress) {
-                        ctx.res.setHeader('Content-Encoding', 'gzip');
-                    }
-                    yield app_util_1.Util.pipeOutputStreamAsync(cachpath, ctx);
-                    if (useFullOptimization) {
-                        yield this._holdCacheAsync(memCacheKey, cachpath, lastChangeTime, cfileSize);
-                    }
-                    return;
+                if (cngHander.sinceModify && !exit) {
+                    http_cache_1.HttpCache.writeCacheHeader(ctx.res, {}, server.config.cacheHeader);
+                    ctx.res.status(304, { 'Content-Type': this.getResponseContentType(cte) }).send();
+                    return ctx.next(304);
                 }
-                const buffer = yield this.readBufferAsync(ctx, files, server.copyright());
-                if (buffer === null || ctx.isDisposed)
-                    return;
-                if (!server.config.bundler.compress) {
-                    yield _fsp.writeFile(cachpath, buffer.data);
-                    if (ctx.isDisposed)
-                        return;
-                    const cdesc = yield Bundel.fi.statAsync(cachpath, true);
-                    if (ctx.isDisposed)
-                        return;
-                    if (!cdesc.stats)
-                        return ctx.next(404);
-                    lastChangeTime = cdesc.stats.mtime.getTime();
-                    http_cache_1.HttpCache.writeCacheHeader(ctx.res, {
-                        lastChangeTime,
-                        etag: http_cache_1.HttpCache.getEtag(lastChangeTime, cdesc.stats.size)
-                    }, server.config.cacheHeader);
-                    ctx.res.status(200, {
-                        'Content-Type': this.getResponseContentType(cte),
-                        'Content-Length': buffer.length
-                    });
-                    if (useFullOptimization) {
-                        Bundel.cache.set(memCacheKey, {
-                            lastChangeTime,
-                            cfileSize: cdesc.stats.size,
-                            bundleData: buffer.data
-                        });
-                    }
-                    ctx.res.end(buffer.data);
-                    buffer.dispose();
-                    return;
-                }
-                try {
-                    yield app_util_1.Util.compressAsync(buffer.data, cachpath);
-                }
-                catch (ex) {
-                    return ctx.transferError(ex);
-                }
-                if (ctx.isDisposed)
-                    return;
-                const edesc = yield Bundel.fi.statAsync(cachpath, true);
-                if (ctx.isDisposed)
-                    return;
-                if (!edesc.stats)
-                    return ctx.next(404);
-                lastChangeTime = edesc.stats.mtime.getTime();
+            }
+            if (!hasChanged && fdesc.exists) {
                 http_cache_1.HttpCache.writeCacheHeader(ctx.res, {
                     lastChangeTime,
-                    etag: http_cache_1.HttpCache.getEtag(lastChangeTime, edesc.stats.size)
+                    etag: http_cache_1.HttpCache.getEtag(lastChangeTime, cfileSize)
                 }, server.config.cacheHeader);
                 ctx.res.status(200, {
                     'Content-Type': this.getResponseContentType(cte),
-                    'Content-Encoding': 'gzip',
-                    'Content-Length': edesc.stats.size
+                    'Content-Length': cfileSize,
+                    'x-served-from': 'file-cache'
                 });
-                yield app_util_1.Util.pipeOutputStreamAsync(cachpath, ctx);
-                if (useFullOptimization) {
-                    yield this._holdCacheAsync(memCacheKey, cachpath, lastChangeTime, edesc.stats.size);
+                if (server.config.bundler.compress) {
+                    ctx.res.setHeader('Content-Encoding', 'gzip');
                 }
+                await app_util_1.Util.pipeOutputStreamAsync(cachpath, ctx);
+                if (useFullOptimization) {
+                    await this._holdCacheAsync(memCacheKey, cachpath, lastChangeTime, cfileSize);
+                }
+                return;
+            }
+            const buffer = await this.readBufferAsync(ctx, files, server.copyright());
+            if (buffer === null || ctx.isDisposed)
+                return;
+            if (!server.config.bundler.compress) {
+                await _fsp.writeFile(cachpath, buffer.data);
+                if (ctx.isDisposed)
+                    return;
+                const cdesc = await Bundel.fi.statAsync(cachpath, true);
+                if (ctx.isDisposed)
+                    return;
+                if (!cdesc.stats)
+                    return ctx.next(404);
+                lastChangeTime = cdesc.stats.mtime.getTime();
+                http_cache_1.HttpCache.writeCacheHeader(ctx.res, {
+                    lastChangeTime,
+                    etag: http_cache_1.HttpCache.getEtag(lastChangeTime, cdesc.stats.size)
+                }, server.config.cacheHeader);
+                ctx.res.status(200, {
+                    'Content-Type': this.getResponseContentType(cte),
+                    'Content-Length': buffer.length
+                });
+                if (useFullOptimization) {
+                    Bundel.cache.set(memCacheKey, {
+                        lastChangeTime,
+                        cfileSize: cdesc.stats.size,
+                        bundleData: buffer.data
+                    });
+                }
+                ctx.res.end(buffer.data);
+                buffer.dispose();
+                return;
+            }
+            try {
+                await app_util_1.Util.compressAsync(buffer.data, cachpath);
             }
             catch (ex) {
-                ctx.transferError(ex);
+                return ctx.transferError(ex);
             }
-        });
+            if (ctx.isDisposed)
+                return;
+            const edesc = await Bundel.fi.statAsync(cachpath, true);
+            if (ctx.isDisposed)
+                return;
+            if (!edesc.stats)
+                return ctx.next(404);
+            lastChangeTime = edesc.stats.mtime.getTime();
+            http_cache_1.HttpCache.writeCacheHeader(ctx.res, {
+                lastChangeTime,
+                etag: http_cache_1.HttpCache.getEtag(lastChangeTime, edesc.stats.size)
+            }, server.config.cacheHeader);
+            ctx.res.status(200, {
+                'Content-Type': this.getResponseContentType(cte),
+                'Content-Encoding': 'gzip',
+                'Content-Length': edesc.stats.size
+            });
+            await app_util_1.Util.pipeOutputStreamAsync(cachpath, ctx);
+            if (useFullOptimization) {
+                await this._holdCacheAsync(memCacheKey, cachpath, lastChangeTime, edesc.stats.size);
+            }
+        }
+        catch (ex) {
+            ctx.transferError(ex);
+        }
     }
 }
 // tslint:disable-next-line: variable-name
@@ -596,15 +571,15 @@ class Bundler {
      * @param server Server instance providing the bundler configuration.
      */
     static Init(app, controller, server) {
-        controller.get(server.config.bundler.route, (ctx) => __awaiter(this, void 0, void 0, function* () {
+        controller.get(server.config.bundler.route, async (ctx) => {
             const isGzip = http_cache_1.HttpCache.isAcceptedEncoding(ctx.req.headers, "gzip");
             if (!isGzip || server.config.bundler.fileCache === false) {
-                yield Bundlew.createMemmoryAsync(server, ctx, isGzip);
+                await Bundlew.createMemmoryAsync(server, ctx, isGzip);
             }
             else {
-                yield Bundlew.createServerFileCacheAsync(server, ctx);
+                await Bundlew.createServerFileCacheAsync(server, ctx);
             }
-        }));
+        });
     }
 }
 exports.Bundler = Bundler;

@@ -51,15 +51,6 @@ var __importStar = (this && this.__importStar) || (function () {
         return result;
     };
 })();
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -313,12 +304,10 @@ class BodyParser {
      * @returns A Promise that resolves once every file has been saved, and rejects on validation or file-system
      *   errors.
      */
-    saveAsAsync(outdir) {
-        return __awaiter(this, void 0, void 0, function* () {
-            this.validate(true);
-            yield fsw.mkdirAsyncx(outdir);
-            yield Promise.all(this._parser.files.map(pf => pf.saveAsAsync(_path.resolve(outdir, `${app_util_1.Util.UUID()}_${_safeFileName(pf.getFileName())}`))));
-        });
+    async saveAsAsync(outdir) {
+        this.validate(true);
+        await fsw.mkdirAsyncx(outdir);
+        await Promise.all(this._parser.files.map(pf => pf.saveAsAsync(_path.resolve(outdir, `${app_util_1.Util.UUID()}_${_safeFileName(pf.getFileName())}`))));
     }
     /**
      * Callback-style wrapper around saveAsAsync that saves all uploaded files to a directory.
@@ -367,18 +356,16 @@ class BodyParser {
      * @param next Async callback called once per uploaded file.
      * @returns A Promise that resolves after all callbacks complete, or rejects if one fails.
      */
-    getFilesAsync(next) {
-        return __awaiter(this, void 0, void 0, function* () {
-            this.validate(true);
-            const files = this._parser.files;
-            if (files.length === 0)
-                return;
-            const promises = [];
-            for (const file of files) {
-                promises.push(next(file));
-            }
-            yield Promise.all(promises);
-        });
+    async getFilesAsync(next) {
+        this.validate(true);
+        const files = this._parser.files;
+        if (files.length === 0)
+            return;
+        const promises = [];
+        for (const file of files) {
+            promises.push(next(file));
+        }
+        await Promise.all(promises);
     }
     /**
      * Iterates the uploaded files sequentially, advancing to the next file when the callback calls done.

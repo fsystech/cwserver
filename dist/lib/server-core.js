@@ -65,7 +65,6 @@ const app_router_1 = require("./app-router");
 const app_util_1 = require("./app-util");
 const fs_1 = require("fs");
 const inject_1 = require("./inject");
-const context_1 = require("./context");
 _a = (() => {
     let _appVersion = '4.1.1';
     /**
@@ -265,7 +264,6 @@ class Application extends node_events_1.EventEmitter {
      * This method does not return a meaningful value. It drives the request pipeline execution.
      */
     _handleRequest(req, res, handlers, next, isMiddleware = true) {
-        var _a;
         const len = handlers.length;
         if (len === 0)
             return next();
@@ -274,7 +272,7 @@ class Application extends node_events_1.EventEmitter {
         const routeInfo = (!isMiddleware)
             ? (0, app_router_1.getRouteInfo)(req.path, handlers, 'ANY')
             : undefined;
-        if ((_a = routeInfo === null || routeInfo === void 0 ? void 0 : routeInfo.layer) === null || _a === void 0 ? void 0 : _a.routeMatcher) {
+        if (routeInfo?.layer?.routeMatcher) {
             req.path = routeInfo.layer.routeMatcher.replace(req.path);
         }
         /**
@@ -434,9 +432,10 @@ class Application extends node_events_1.EventEmitter {
         }
         this._httpServer.listen(handle, () => {
             this._isRunning = true;
-            listeningListener === null || listeningListener === void 0 ? void 0 : listeningListener();
+            listeningListener?.();
         });
-        // Track active connections for potential management or cleanup
+        // Track open connections so shutdown can destroy them. This runs once per connection, not per
+        // request. `closeAllConnections()` is no replacement: it skips upgraded (WebSocket) sockets.
         this._httpServer.on('connection', (socket) => {
             this._connections.add(socket);
             socket.once('close', () => {
@@ -483,16 +482,10 @@ class Application extends node_events_1.EventEmitter {
             if (request.method) {
                 response.method = request.method;
             }
-            response.once('close', (...args) => {
-                response.isAlive = false;
-                if (!this._isDebug) {
-                    context_1._ctxManager.removeContext(request.id);
-                }
-                else {
-                    this.emit('response-end', request, response);
-                }
-            });
             if (this._isDebug) {
+                response.once('close', () => {
+                    this.emit('response-end', request, response);
+                });
                 this.emit('request-begain', request);
             }
             this._handleNewRequest(request, response);

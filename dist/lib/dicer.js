@@ -131,7 +131,6 @@ class HeaderParser extends stream_1.EventEmitter {
      * and joining folded lines. Stops at the maximum pair count or on a malformed line.
      */
     _parseHeader() {
-        var _a;
         if (this.npairs === this.maxHeaderPairs)
             return;
         const lines = this.buffer.split(RE_CRLF);
@@ -162,7 +161,7 @@ class HeaderParser extends stream_1.EventEmitter {
                     this.header[h] = [(m[2] || '')];
                 }
                 else {
-                    (_a = this.header[h]) === null || _a === void 0 ? void 0 : _a.push((m[2] || ''));
+                    this.header[h]?.push((m[2] || ''));
                 }
                 if (++this.npairs === this.maxHeaderPairs)
                     break;

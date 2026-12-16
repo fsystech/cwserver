@@ -51,15 +51,6 @@ var __importStar = (this && this.__importStar) || (function () {
         return result;
     };
 })();
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -350,8 +341,7 @@ class CwServer {
         return this._isAPIMode;
     }
     get isDebug() {
-        var _a;
-        return (_a = this._config) === null || _a === void 0 ? void 0 : _a.isDebug;
+        return this._config?.isDebug;
     }
     /**
      * Gets whether the server has finished initialization.
@@ -606,7 +596,6 @@ class CwServer {
      * @param config Raw configuration values loaded from the config file.
      */
     implimentConfig(config) {
-        var _a;
         if (typeof this._config.bundler.reValidate !== "boolean") {
             this._config.bundler.reValidate = true;
         }
@@ -632,7 +621,7 @@ class CwServer {
             }
             session.key =
                 encryption_1.Encryption.updateCryptoKeyIV(config.session.key);
-            const maxAge = (_a = config.session.maxAge) !== null && _a !== void 0 ? _a : "1d";
+            const maxAge = config.session.maxAge ?? "1d";
             if (typeof maxAge !== "string") {
                 throw new Error(`Invalid maxAge format ${maxAge}. maxAge should "1d|1h|1m" formatted...`);
             }
@@ -731,7 +720,7 @@ class CwServer {
      * @returns The new request context.
      */
     createContext(req, res, next) {
-        const context = context_1._ctxManager.create(this, req, res);
+        const context = new context_1.Context(this, req, res);
         context.path = req.path;
         context.root = context.path;
         context.next = next;
@@ -911,10 +900,11 @@ class CwServer {
         if (!ctx) {
             throw new Error("Invalid argument defined...");
         }
-        if (ctx.isDisposed) {
+        // Nothing can be transferred once the headers are sent.
+        if (ctx.isDisposed || ctx.res.headersSent) {
             return;
         }
-        status !== null && status !== void 0 ? status : (status = http_status_1.HttpStatus.getResInfo(path, 200));
+        status ??= http_status_1.HttpStatus.getResInfo(path, 200);
         if (!this.isDebug && status.isErrorCode) {
             if (status.code !== 404 || this._isAPIMode) {
                 return this.sendApiStatusResponse(ctx.res, status.code);
@@ -1004,7 +994,6 @@ class CwServer {
      * @returns The same context.
      */
     addError(ctx, ex) {
-        var _a;
         if (ctx.isDisposed)
             return ctx;
         ctx.path = this.pathToUrl(ctx.path);
@@ -1016,7 +1005,7 @@ class CwServer {
         }
         ctx.error += typeof ex === "string"
             ? ` ${ex}`
-            : `\r\n${ex.message}\r\n${(_a = ex.stack) !== null && _a !== void 0 ? _a : ""}`;
+            : `\r\n${ex.message}\r\n${ex.stack ?? ""}`;
         ctx.error = ctx.error
             .replace(/\\/g, "/")
             .replace(this._rootregx, "$root")
@@ -1124,167 +1113,156 @@ function initilizeServer(appRoot, wwwName) {
      *
      * @returns Promise resolving to the configured application.
      */
-    function initializeAsync() {
-        return __awaiter(this, void 0, void 0, function* () {
-            if (_server.isInitialized) {
-                throw new Error("Server already initilized");
-            }
-            const _app = (0, server_core_1.App)(_server.config.isDebug);
-            _server.on = (ev, handler) => {
-                _app.on(ev, handler);
-            };
-            _server.setSendAppInformation = (ok) => _app.setSendAppInformation(ok);
-            if (_server.config.isDebug) {
-                _app.on("request-begain", (req) => {
-                    _server.log.success(`${req.method} ${req.path}`);
-                }).on("response-end", (req, res) => {
-                    const ctx = context_1._ctxManager.getMyContext(req.id);
-                    if (ctx && !ctx.isDisposed) {
-                        if (res.statusCode && http_status_1.HttpStatus.isErrorCode(res.statusCode)) {
-                            _server.log.error(`Send ${res.statusCode} ${ctx.path}`);
-                        }
-                        else {
-                            _server.log.success(`Send ${res.statusCode} ${ctx.path}`);
-                        }
-                    }
-                    return context_1._ctxManager.removeContext(req.id);
-                });
-            }
-            else {
-                _app.on("response-end", (req, res) => {
-                    return context_1._ctxManager.removeContext(req.id);
-                });
-            }
-            const _virtualDir = [];
-            _server.virtualInfo = (route) => {
-                const v = _virtualDir.find(a => a.route === route);
-                if (!v)
-                    return;
-                return {
-                    route: v.route,
-                    root: v.root
-                };
-            };
-            _server.addVirtualDir = (route, root, evt) => {
-                if (route.includes(":") || route.includes("*")) {
-                    throw new Error(`Unsupported symbol defined. ${route}`);
-                }
-                const originalRoute = route;
-                if (_virtualDir.some(item => item.route === originalRoute)) {
-                    throw new Error(`You already added this virtual route ${route}`);
-                }
-                const virtualRoute = `${route.replace(/\/?$/, "/")}*`;
-                /**
-                 * Creates a context for a virtual directory request, checks the context is valid and the target file
-                 * exists (404 otherwise), then runs the given handler.
-                 *
-                 * @param req Incoming request.
-                 * @param res Outgoing response.
-                 * @param next Next handler callback.
-                 * @param handler Function invoked with the context when the file exists.
-                 * @returns Promise that resolves when handling completes.
-                 */
-                const processHandler = (req, res, next, handler) => __awaiter(this, void 0, void 0, function* () {
-                    const ctx = _server.createContext(req, res, next);
-                    ctx.next = (code, transfer) => {
-                        if (code === undefined || code === 200)
-                            return;
-                        // Prevent duplicate responses after the headers have been sent.
-                        if (res.headersSent || res.writableEnded)
-                            return;
-                        // Normalize unsupported HTTP status codes to Internal Server Error.
-                        if (!http_status_1.HttpStatus.isValidCode(code))
-                            code = 500;
-                        // Suppress error-page rendering in production API mode.
-                        if (!_server.isDebug &&
-                            _server.isAPIMode &&
-                            http_status_1.HttpStatus.isErrorCode(code)) {
-                            return _server.sendApiStatusResponse(res, code);
-                        }
-                        return _process.render(code, ctx, next, transfer);
-                    };
-                    if (!_server.isValidContext(ctx)) {
-                        return;
-                    }
-                    const { exists } = yield fsw.isExistsAsync(`${root}/${ctx.path}`);
-                    if (!exists) {
-                        return ctx.next(404);
-                    }
-                    return yield handler(ctx);
-                });
-                if (typeof evt !== "function") {
-                    _app.use(virtualRoute, (req, res, next) => {
-                        processHandler(req, res, next, ctx => {
-                            if (_server.config.mimeType.includes(ctx.extension)) {
-                                return _controller.httpMimeHandler.renderAsync(ctx, root);
-                            }
-                            return ctx.next(404);
-                        }).catch(next);
-                    }, true);
+    async function initializeAsync() {
+        if (_server.isInitialized) {
+            throw new Error("Server already initilized");
+        }
+        const _app = (0, server_core_1.App)(_server.config.isDebug);
+        _server.on = (ev, handler) => {
+            _app.on(ev, handler);
+        };
+        _server.setSendAppInformation = (ok) => _app.setSendAppInformation(ok);
+        if (_server.config.isDebug) {
+            _app.on("request-begain", (req) => {
+                _server.log.success(`${req.method} ${req.path}`);
+            }).on("response-end", (req, res) => {
+                if (http_status_1.HttpStatus.isErrorCode(res.statusCode)) {
+                    _server.log.error(`Send ${res.statusCode} ${req.path}`);
                 }
                 else {
-                    _app.use(virtualRoute, (req, res, next) => {
-                        processHandler(req, res, next, ctx => {
-                            _server.log.success(`Send 200 ${virtualRoute}${req.path}`);
-                            return evt(ctx);
-                        }).catch(next);
-                    }, true);
-                }
-                _virtualDir.push({
-                    route: originalRoute,
-                    root
-                });
-            };
-            if (_server.config.bundler && _server.config.bundler.enable) {
-                app_bundler_1.Bundler.Init(_app, _controller, _server);
-            }
-            if (app_util_1.Util.isArrayLike(_server.config.views)) {
-                _server.config.views.forEach(path => _importLocalAssets(path));
-            }
-            _app.on("error", (req, res, err) => {
-                if (res.isAlive) {
-                    const context = _process.createContext(req, res, res.sendIfError.bind(res));
-                    if (!err) {
-                        return context.transferRequest(404);
-                    }
-                    if (err instanceof Error) {
-                        return context.transferError(err);
-                    }
+                    _server.log.success(`Send ${res.statusCode} ${req.path}`);
                 }
             });
-            yield app_view_1.AppView.initAsync(_app, _controller, _server);
-            _controller.sort();
-            const hasHiddenDirectory = _server.config.hiddenDirectory.length > 0;
-            _app.use((req, res, next) => __awaiter(this, void 0, void 0, function* () {
-                const context = _process.createContext(req, res, next);
-                const reqPath = req.path;
-                if (hasHiddenDirectory) {
-                    // Case-insensitive: on Windows/macOS file systems "/Secret/x" and "/secret/x"
-                    // are the same file, so a case-sensitive check could be bypassed.
-                    const lowerPath = reqPath.toLowerCase();
-                    const isHidden = _server.config.hiddenDirectory.some(dir => lowerPath.startsWith(dir.toLowerCase()));
-                    if (isHidden) {
-                        _server.log.write(`Trying to access Hidden directory. Remote Address ${req.ip} Send 404 ${req.path}`);
-                        return _server.transferRequest(context, 404);
+        }
+        const _virtualDir = [];
+        _server.virtualInfo = (route) => {
+            const v = _virtualDir.find(a => a.route === route);
+            if (!v)
+                return;
+            return {
+                route: v.route,
+                root: v.root
+            };
+        };
+        _server.addVirtualDir = (route, root, evt) => {
+            if (route.includes(":") || route.includes("*")) {
+                throw new Error(`Unsupported symbol defined. ${route}`);
+            }
+            const originalRoute = route;
+            if (_virtualDir.some(item => item.route === originalRoute)) {
+                throw new Error(`You already added this virtual route ${route}`);
+            }
+            const virtualRoute = `${route.replace(/\/?$/, "/")}*`;
+            /**
+             * Creates a context for a virtual directory request, checks the context is valid and the target file
+             * exists (404 otherwise), then runs the given handler.
+             *
+             * @param req Incoming request.
+             * @param res Outgoing response.
+             * @param next Next handler callback.
+             * @param handler Function invoked with the context when the file exists.
+             * @returns Promise that resolves when handling completes.
+             */
+            const processHandler = async (req, res, next, handler) => {
+                const ctx = _server.createContext(req, res, next);
+                ctx.next = (code, transfer) => {
+                    if (code === undefined || code === 200)
+                        return;
+                    // Prevent duplicate responses after the headers have been sent.
+                    if (res.headersSent || res.writableEnded)
+                        return;
+                    // Normalize unsupported HTTP status codes to Internal Server Error.
+                    if (!http_status_1.HttpStatus.isValidCode(code))
+                        code = 500;
+                    // Suppress error-page rendering in production API mode.
+                    if (!_server.isDebug &&
+                        _server.isAPIMode &&
+                        http_status_1.HttpStatus.isErrorCode(code)) {
+                        return _server.sendApiStatusResponse(res, code);
                     }
+                    return _process.render(code, ctx, next, transfer);
+                };
+                if (!_server.isValidContext(ctx)) {
+                    return;
                 }
-                if (reqPath.includes("$root") || reqPath.includes("$public")) {
-                    _server.log.write(`Trying to access directly reserved keyword ($root | $public). Remote Address ${req.ip} Send 404 ${req.path}`);
+                const { exists } = await fsw.isExistsAsync(`${root}/${ctx.path}`);
+                if (!exists) {
+                    return ctx.next(404);
+                }
+                return await handler(ctx);
+            };
+            if (typeof evt !== "function") {
+                _app.use(virtualRoute, (req, res, next) => {
+                    processHandler(req, res, next, ctx => {
+                        if (_server.config.mimeType.includes(ctx.extension)) {
+                            return _controller.httpMimeHandler.renderAsync(ctx, root);
+                        }
+                        return ctx.next(404);
+                    }).catch(next);
+                }, true);
+            }
+            else {
+                _app.use(virtualRoute, (req, res, next) => {
+                    processHandler(req, res, next, ctx => {
+                        _server.log.success(`Send 200 ${virtualRoute}${req.path}`);
+                        return evt(ctx);
+                    }).catch(next);
+                }, true);
+            }
+            _virtualDir.push({
+                route: originalRoute,
+                root
+            });
+        };
+        if (_server.config.bundler && _server.config.bundler.enable) {
+            app_bundler_1.Bundler.Init(_app, _controller, _server);
+        }
+        if (app_util_1.Util.isArrayLike(_server.config.views)) {
+            _server.config.views.forEach(path => _importLocalAssets(path));
+        }
+        _app.on("error", (req, res, err) => {
+            if (res.isAlive) {
+                const context = _process.createContext(req, res, res.sendIfError.bind(res));
+                if (!err) {
+                    return context.transferRequest(404);
+                }
+                if (err instanceof Error) {
+                    return context.transferError(err);
+                }
+            }
+        });
+        await app_view_1.AppView.initAsync(_app, _controller, _server);
+        _controller.sort();
+        const hasHiddenDirectory = _server.config.hiddenDirectory.length > 0;
+        _app.use(async (req, res, next) => {
+            const context = _process.createContext(req, res, next);
+            const reqPath = req.path;
+            if (hasHiddenDirectory) {
+                // Case-insensitive: on Windows/macOS file systems "/Secret/x" and "/secret/x"
+                // are the same file, so a case-sensitive check could be bypassed.
+                const lowerPath = reqPath.toLowerCase();
+                const isHidden = _server.config.hiddenDirectory.some(dir => lowerPath.startsWith(dir.toLowerCase()));
+                if (isHidden) {
+                    _server.log.write(`Trying to access Hidden directory. Remote Address ${req.ip} Send 404 ${req.path}`);
                     return _server.transferRequest(context, 404);
                 }
-                try {
-                    if (!_server.isValidContext(context)) {
-                        return;
-                    }
-                    return yield _controller.processAny(context);
+            }
+            if (reqPath.includes("$root") || reqPath.includes("$public")) {
+                _server.log.write(`Trying to access directly reserved keyword ($root | $public). Remote Address ${req.ip} Send 404 ${req.path}`);
+                return _server.transferRequest(context, 404);
+            }
+            try {
+                if (!_server.isValidContext(context)) {
+                    return;
                 }
-                catch (ex) {
-                    return _server.transferRequest(_server.addError(context, ex), 500);
-                }
-            }));
-            _server.init();
-            return _app;
+                return await _controller.processAny(context);
+            }
+            catch (ex) {
+                return _server.transferRequest(_server.addError(context, ex), 500);
+            }
         });
+        _server.init();
+        return _app;
     }
     app_view_1.AppView.isInitilized = true;
     return {

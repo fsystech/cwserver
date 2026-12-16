@@ -300,11 +300,11 @@ export interface IContext {
     dispose(): string | void;
 }
 export declare class Context implements IContext {
-    private _isDisposed;
     /**
-     * Indicates whether this context has been disposed.
+     * Indicates whether this context can no longer be used. Sent headers do not dispose a context:
+     * a streaming handler keeps calling `write()` after the first chunk.
      *
-     * @returns True if dispose has been called.
+     * @returns True if dispose has been called or the response is closed.
      */
     get isDisposed(): boolean;
     error: string;
@@ -471,50 +471,4 @@ export declare class Context implements IContext {
      */
     dispose(): string | void;
 }
-declare class ContextManager {
-    private _contexts;
-    /**
-     * Creates the manager with an empty context map.
-     */
-    constructor();
-    /**
-     * Disposes the context and removes it from the registry by its request id.
-     *
-     * @param ctx The context to dispose.
-     */
-    disposeContext(ctx: IContext): void;
-    /**
-     * Looks up a registered context by request id.
-     *
-     * @param id Request id.
-     * @returns The matching context, or undefined if none.
-     */
-    getMyContext(id: string): IContext | undefined;
-    /**
-     * Disposes and unregisters the context for the given request id, if present.
-     *
-     * @param id Request id.
-     */
-    removeContext(id: string): void;
-    /**
-     * Gets the context for the request id, creating and registering a new one if none exists.
-     *
-     * @param server Owning server.
-     * @param req Incoming request.
-     * @param res Outgoing response.
-     * @returns The existing or newly created context.
-     */
-    getContext(server: ICwServer, req: IRequest, res: IResponse): IContext;
-    /**
-     * Instantiates a new request context, registers it in the context map by request ID,
-     * and returns the newly created instance.
-     *
-     * @param server Owning server instance handling the request.
-     * @param req Incoming HTTP request.
-     * @param res Outgoing HTTP response.
-     * @returns The newly created request context.
-     */
-    create(server: ICwServer, req: IRequest, res: IResponse): Context;
-}
-export declare const _ctxManager: ContextManager;
 export {};

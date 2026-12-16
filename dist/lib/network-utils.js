@@ -59,7 +59,7 @@ const node_net_1 = require("node:net");
  * @returns The trust mode.
  */
 function _parseTrustMode(value) {
-    switch ((value !== null && value !== void 0 ? value : '').trim().toLowerCase()) {
+    switch ((value ?? '').trim().toLowerCase()) {
         case 'true':
         case '1':
         case 'all': return 'all';
@@ -312,8 +312,7 @@ function isTrustedProxy(peer) {
  * @returns The canonical peer address, or `undefined` for pipes / unix sockets or a destroyed socket.
  */
 function getPeerIp(req) {
-    var _a;
-    return parseIp((_a = req.socket) === null || _a === void 0 ? void 0 : _a.remoteAddress);
+    return parseIp(req.socket?.remoteAddress);
 }
 /**
  * Picks the client address from an `X-Forwarded-For` value, reading right to left and
@@ -378,11 +377,13 @@ function _fromForwardedFor(value) {
  * const ip = getClientIp(req); // e.g. '203.0.113.7'
  */
 function getClientIp(req) {
-    var _a, _b, _c;
     const peer = getPeerIp(req);
     if (!isTrustedProxy(peer)) {
-        return peer !== null && peer !== void 0 ? peer : '';
+        return peer ?? '';
     }
-    return ((_c = (_b = (_a = firstHeader(req.headers['x-real-ip'])) !== null && _a !== void 0 ? _a : _fromForwardedFor(req.headers['x-forwarded-for'])) !== null && _b !== void 0 ? _b : peer) !== null && _c !== void 0 ? _c : '');
+    return (firstHeader(req.headers['x-real-ip']) ??
+        _fromForwardedFor(req.headers['x-forwarded-for']) ??
+        peer ??
+        '');
 }
 //# sourceMappingURL=network-utils.js.map

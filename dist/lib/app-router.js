@@ -196,7 +196,6 @@ function pathToArray(pathStr, to) {
  * or `undefined` if no matching layer is found.
  */
 function getRouteInfo(reqPath, handlerInfos, method) {
-    var _a;
     const len = handlerInfos.length;
     if (len === 0)
         return undefined;
@@ -233,7 +232,7 @@ function getRouteInfo(reqPath, handlerInfos, method) {
         if (method === "ANY") {
             return { layer };
         }
-        const layerParts = (_a = layer.pathArray) !== null && _a !== void 0 ? _a : [];
+        const layerParts = layer.pathArray ?? [];
         const requestParam = { query: {}, match: [] };
         // Param indexes depend only on the route, so compute them once and cache them on the layer.
         let paramIndexes = layer.paramIndexes;

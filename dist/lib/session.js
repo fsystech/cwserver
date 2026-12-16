@@ -31,15 +31,13 @@ class Session {
      * Retrieves the login identifier of the user.
      */
     get loginId() {
-        var _a;
-        return (_a = this._obj) === null || _a === void 0 ? void 0 : _a.loginId;
+        return this._obj?.loginId;
     }
     /**
      * Checks whether the user is authenticated.
      */
     get isAuthenticated() {
-        var _a;
-        return (_a = this._obj) === null || _a === void 0 ? void 0 : _a.isAuthenticated;
+        return this._obj?.isAuthenticated;
     }
     /**
      * Updates the authentication status of the user.
@@ -53,22 +51,19 @@ class Session {
      * Retrieves additional user data.
      */
     get userData() {
-        var _a;
-        return (_a = this._obj) === null || _a === void 0 ? void 0 : _a.userData;
+        return this._obj?.userData;
     }
     /**
      * Retrieves the user's IP segment.
      */
     get ipPart() {
-        var _a;
-        return (_a = this._obj) === null || _a === void 0 ? void 0 : _a.ipPart;
+        return this._obj?.ipPart;
     }
     /**
      * Retrieves the primary role identifier assigned to the user.
      */
     get roleId() {
-        var _a;
-        return (_a = this._obj) === null || _a === void 0 ? void 0 : _a.roleId;
+        return this._obj?.roleId;
     }
     /**
      * Retrieves the session data as a dictionary.
@@ -137,12 +132,11 @@ class Session {
      * @returns The updated session instance.
      */
     parse(data) {
-        var _a;
         if (typeof data === "string") {
             this._obj = JSON.parse(data);
         }
         else if (data && typeof data === "object") {
-            this._obj = Object.assign({}, data);
+            this._obj = { ...data };
         }
         else {
             throw new TypeError("Session data must be a string or object.");
@@ -154,7 +148,7 @@ class Session {
                 ? new Set(roleId.split(","))
                 : new Set();
         this._obj.roles = roles;
-        this._obj.roleId = (_a = roles.values().next().value) !== null && _a !== void 0 ? _a : null;
+        this._obj.roleId = roles.values().next().value ?? null;
         this._obj.isAuthenticated = true;
         return this;
     }
@@ -189,7 +183,6 @@ class Session {
      * Does not return a value.
      */
     updateRoleId(roleIds) {
-        var _a;
         if (!this._obj)
             throw new Error("No active session found.");
         const roles = this._obj.roles;
@@ -199,7 +192,7 @@ class Session {
         else {
             roles.add(roleIds);
         }
-        this._obj.roleId = (_a = roles.values().next().value) !== null && _a !== void 0 ? _a : null;
+        this._obj.roleId = roles.values().next().value ?? null;
     }
     /**
      * Updates a session data value for the specified key.
@@ -224,7 +217,7 @@ class Session {
         if (key === 'roles' || key === 'roleId') {
             throw new Error(`Direct update for '${key}' is not supported. Use Session.updateRoleId instead.`);
         }
-        this._obj[key] = Object.assign({}, obj);
+        this._obj[key] = { ...obj };
     }
     /**
      * Clears the session data, effectively resetting the session.

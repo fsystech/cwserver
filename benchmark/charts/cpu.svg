@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 430" width="860" height="430" role="img" aria-label="Server CPU (% of one core)" font-family="system-ui,-apple-system,Segoe UI,sans-serif">
+<rect width="860" height="430" fill="#ffffff"/>
+<text x="16" y="30" font-size="19" font-weight="600" fill="#191919">Server CPU (% of one core)</text>
+<text x="16" y="50" font-size="13" fill="#666666">100% means one core is fully used. Median of 3 runs.</text>
+<rect x="16" y="64" width="12" height="12" rx="2" fill="#257de0"/><text x="34" y="75" font-size="13" fill="#191919">node:http</text>
+<rect x="122" y="64" width="12" height="12" rx="2" fill="#f47230"/><text x="140" y="75" font-size="13" fill="#191919">Fastify</text>
+<rect x="212" y="64" width="12" height="12" rx="2" fill="#00b894"/><text x="230" y="75" font-size="13" fill="#191919">cwserver</text>
+<text x="110" y="102" font-size="14" font-weight="600" fill="#191919">Plain text</text>
+<text x="494" y="102" font-size="14" font-weight="600" fill="#191919">JSON</text>
+<text x="16" y="140" font-size="15" font-weight="600" fill="#191919">10</text><text x="16" y="156" font-size="12" fill="#666666">connections</text>
+<path d="M110 112h266.0q4 0 4 4v8q0 4 -4 4h-266.0z" fill="#257de0"><title>node:http, 10 connections: 100%</title></path>
+<text x="387.0" y="124.5" font-size="13" fill="#191919">100%</text>
+<path d="M110 130h266.0q4 0 4 4v8q0 4 -4 4h-266.0z" fill="#f47230"><title>Fastify, 10 connections: 100%</title></path>
+<text x="387.0" y="142.5" font-size="13" fill="#191919">100%</text>
+<path d="M110 148h266.0q4 0 4 4v8q0 4 -4 4h-266.0z" fill="#00b894"><title>cwserver, 10 connections: 100%</title></path>
+<text x="387.0" y="160.5" font-size="13" fill="#191919">100%</text>
+<path d="M110 109v58" stroke="#c2c2c2"/>
+<path d="M494 112h266.0q4 0 4 4v8q0 4 -4 4h-266.0z" fill="#257de0"><title>node:http, 10 connections: 100%</title></path>
+<text x="771.0" y="124.5" font-size="13" fill="#191919">100%</text>
+<path d="M494 130h266.0q4 0 4 4v8q0 4 -4 4h-266.0z" fill="#f47230"><title>Fastify, 10 connections: 100%</title></path>
+<text x="771.0" y="142.5" font-size="13" fill="#191919">100%</text>
+<path d="M494 148h266.0q4 0 4 4v8q0 4 -4 4h-266.0z" fill="#00b894"><title>cwserver, 10 connections: 100%</title></path>
+<text x="771.0" y="160.5" font-size="13" fill="#191919">100%</text>
+<path d="M494 109v58" stroke="#c2c2c2"/>
+<text x="16" y="216" font-size="15" font-weight="600" fill="#191919">100</text><text x="16" y="232" font-size="12" fill="#666666">connections</text>
+<path d="M110 188h265.8q4 0 4 4v8q0 4 -4 4h-265.8z" fill="#257de0"><title>node:http, 100 connections: 100%</title></path>
+<text x="386.8" y="200.5" font-size="13" fill="#191919">100%</text>
+<path d="M110 206h265.8q4 0 4 4v8q0 4 -4 4h-265.8z" fill="#f47230"><title>Fastify, 100 connections: 100%</title></path>
+<text x="386.8" y="218.5" font-size="13" fill="#191919">100%</text>
+<path d="M110 224h265.9q4 0 4 4v8q0 4 -4 4h-265.9z" fill="#00b894"><title>cwserver, 100 connections: 100%</title></path>
+<text x="386.9" y="236.5" font-size="13" fill="#191919">100%</text>
+<path d="M110 185v58" stroke="#c2c2c2"/>
+<path d="M494 188h258.1q4 0 4 4v8q0 4 -4 4h-258.1z" fill="#257de0"><title>node:http, 100 connections: 97%</title></path>
+<text x="763.1" y="200.5" font-size="13" fill="#191919">97%</text>
+<path d="M494 206h265.7q4 0 4 4v8q0 4 -4 4h-265.7z" fill="#f47230"><title>Fastify, 100 connections: 100%</title></path>
+<text x="770.7" y="218.5" font-size="13" fill="#191919">100%</text>
+<path d="M494 224h265.7q4 0 4 4v8q0 4 -4 4h-265.7z" fill="#00b894"><title>cwserver, 100 connections: 100%</title></path>
+<text x="770.7" y="236.5" font-size="13" fill="#191919">100%</text>
+<path d="M494 185v58" stroke="#c2c2c2"/>
+<text x="16" y="292" font-size="15" font-weight="600" fill="#191919">500</text><text x="16" y="308" font-size="12" fill="#666666">connections</text>
+<path d="M110 264h265.7q4 0 4 4v8q0 4 -4 4h-265.7z" fill="#257de0"><title>node:http, 500 connections: 100%</title></path>
+<text x="386.7" y="276.5" font-size="13" fill="#191919">100%</text>
+<path d="M110 282h265.7q4 0 4 4v8q0 4 -4 4h-265.7z" fill="#f47230"><title>Fastify, 500 connections: 100%</title></path>
+<text x="386.7" y="294.5" font-size="13" fill="#191919">100%</text>
+<path d="M110 300h265.7q4 0 4 4v8q0 4 -4 4h-265.7z" fill="#00b894"><title>cwserver, 500 connections: 100%</title></path>
+<text x="386.7" y="312.5" font-size="13" fill="#191919">100%</text>
+<path d="M110 261v58" stroke="#c2c2c2"/>
+<path d="M494 264h265.5q4 0 4 4v8q0 4 -4 4h-265.5z" fill="#257de0"><title>node:http, 500 connections: 100%</title></path>
+<text x="770.5" y="276.5" font-size="13" fill="#191919">100%</text>
+<path d="M494 282h265.4q4 0 4 4v8q0 4 -4 4h-265.4z" fill="#f47230"><title>Fastify, 500 connections: 100%</title></path>
+<text x="770.4" y="294.5" font-size="13" fill="#191919">100%</text>
+<path d="M494 300h265.5q4 0 4 4v8q0 4 -4 4h-265.5z" fill="#00b894"><title>cwserver, 500 connections: 100%</title></path>
+<text x="770.5" y="312.5" font-size="13" fill="#191919">100%</text>
+<path d="M494 261v58" stroke="#c2c2c2"/>
+<text x="16" y="368" font-size="15" font-weight="600" fill="#191919">1,000</text><text x="16" y="384" font-size="12" fill="#666666">connections</text>
+<path d="M110 340h265.4q4 0 4 4v8q0 4 -4 4h-265.4z" fill="#257de0"><title>node:http, 1000 connections: 100%</title></path>
+<text x="386.4" y="352.5" font-size="13" fill="#191919">100%</text>
+<path d="M110 358h265.6q4 0 4 4v8q0 4 -4 4h-265.6z" fill="#f47230"><title>Fastify, 1000 connections: 100%</title></path>
+<text x="386.6" y="370.5" font-size="13" fill="#191919">100%</text>
+<path d="M110 376h265.8q4 0 4 4v8q0 4 -4 4h-265.8z" fill="#00b894"><title>cwserver, 1000 connections: 100%</title></path>
+<text x="386.8" y="388.5" font-size="13" fill="#191919">100%</text>
+<path d="M110 337v58" stroke="#c2c2c2"/>
+<path d="M494 340h265.7q4 0 4 4v8q0 4 -4 4h-265.7z" fill="#257de0"><title>node:http, 1000 connections: 100%</title></path>
+<text x="770.7" y="352.5" font-size="13" fill="#191919">100%</text>
+<path d="M494 358h265.4q4 0 4 4v8q0 4 -4 4h-265.4z" fill="#f47230"><title>Fastify, 1000 connections: 100%</title></path>
+<text x="770.4" y="370.5" font-size="13" fill="#191919">100%</text>
+<path d="M494 376h265.6q4 0 4 4v8q0 4 -4 4h-265.6z" fill="#00b894"><title>cwserver, 1000 connections: 100%</title></path>
+<text x="770.6" y="388.5" font-size="13" fill="#191919">100%</text>
+<path d="M494 337v58" stroke="#c2c2c2"/>
+</svg>

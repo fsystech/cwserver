@@ -51,40 +51,6 @@ var __importStar = (this && this.__importStar) || (function () {
         return result;
     };
 })();
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
-var __await = (this && this.__await) || function (v) { return this instanceof __await ? (this.v = v, this) : new __await(v); }
-var __asyncValues = (this && this.__asyncValues) || function (o) {
-    if (!Symbol.asyncIterator) throw new TypeError("Symbol.asyncIterator is not defined.");
-    var m = o[Symbol.asyncIterator], i;
-    return m ? m.call(o) : (o = typeof __values === "function" ? __values(o) : o[Symbol.iterator](), i = {}, verb("next"), verb("throw"), verb("return"), i[Symbol.asyncIterator] = function () { return this; }, i);
-    function verb(n) { i[n] = o[n] && function (v) { return new Promise(function (resolve, reject) { v = o[n](v), settle(resolve, reject, v.done, v.value); }); }; }
-    function settle(resolve, reject, d, v) { Promise.resolve(v).then(function(v) { resolve({ value: v, done: d }); }, reject); }
-};
-var __asyncDelegator = (this && this.__asyncDelegator) || function (o) {
-    var i, p;
-    return i = {}, verb("next"), verb("throw", function (e) { throw e; }), verb("return"), i[Symbol.iterator] = function () { return this; }, i;
-    function verb(n, f) { i[n] = o[n] ? function (v) { return (p = !p) ? { value: __await(o[n](v)), done: false } : f ? f(v) : v; } : f; }
-};
-var __asyncGenerator = (this && this.__asyncGenerator) || function (thisArg, _arguments, generator) {
-    if (!Symbol.asyncIterator) throw new TypeError("Symbol.asyncIterator is not defined.");
-    var g = generator.apply(thisArg, _arguments || []), i, q = [];
-    return i = Object.create((typeof AsyncIterator === "function" ? AsyncIterator : Object).prototype), verb("next"), verb("throw"), verb("return", awaitReturn), i[Symbol.asyncIterator] = function () { return this; }, i;
-    function awaitReturn(f) { return function (v) { return Promise.resolve(v).then(f, reject); }; }
-    function verb(n, f) { if (g[n]) { i[n] = function (v) { return new Promise(function (a, b) { q.push([n, v, a, b]) > 1 || resume(n, v); }); }; if (f) i[n] = f(i[n]); } }
-    function resume(n, v) { try { step(g[n](v)); } catch (e) { settle(q[0][3], e); } }
-    function step(r) { r.value instanceof __await ? Promise.resolve(r.value.v).then(fulfill, reject) : settle(q[0][2], r); }
-    function fulfill(value) { resume("next", value); }
-    function reject(value) { resume("throw", value); }
-    function settle(f, v) { if (f(v), q.shift(), q.length) resume(q[0][0], q[0][1]); }
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.statAsync = statAsync;
 exports.stat = stat;
@@ -130,10 +96,8 @@ const _fsRmdirSync = typeof (_fs.rmSync) === "function" ? _fs.rmSync : _fs.rmdir
  * @param path Path of the file or directory.
  * @returns Promise resolving to the fs.Stats object; rejects if the path does not exist.
  */
-function statAsync(path) {
-    return __awaiter(this, void 0, void 0, function* () {
-        return yield _fsp.stat(path);
-    });
+async function statAsync(path) {
+    return await _fsp.stat(path);
 }
 /** @deprecated Use {@link statAsync} */
 function stat(path, next) {
@@ -152,15 +116,13 @@ function isSameDrive(src, dest) {
     return aroot.substring(0, aroot.indexOf(":")) === broot.substring(0, broot.indexOf(":"));
 }
 /** Move file async */
-function moveFileAsync(src_1, dest_1) {
-    return __awaiter(this, arguments, void 0, function* (src, dest, force = false) {
-        if (force !== true && isSameDrive(src, dest)) {
-            return yield _fsp.rename(src, dest), true;
-        }
-        yield _fsp.copyFile(src, dest);
-        yield _fsp.unlink(src);
-        return true;
-    });
+async function moveFileAsync(src, dest, force = false) {
+    if (force !== true && isSameDrive(src, dest)) {
+        return await _fsp.rename(src, dest), true;
+    }
+    await _fsp.copyFile(src, dest);
+    await _fsp.unlink(src);
+    return true;
 }
 /** @deprecated Use {@link moveFileAsync} */
 function moveFile(src, dest, next, force) {
@@ -173,21 +135,19 @@ function moveFile(src, dest, next, force) {
  * @param b Path of the second file.
  * @returns Promise resolving to true if file a was modified later than file b.
  */
-function compareFileAsync(a, b) {
-    return __awaiter(this, void 0, void 0, function* () {
-        const [astat, bstat] = yield Promise.all([
-            _fsp.stat(a),
-            _fsp.stat(b)
-        ]);
-        return astat.mtime.getTime() > bstat.mtime.getTime();
-    });
+async function compareFileAsync(a, b) {
+    const [astat, bstat] = await Promise.all([
+        _fsp.stat(a),
+        _fsp.stat(b)
+    ]);
+    return astat.mtime.getTime() > bstat.mtime.getTime();
 }
 /**
  * compareFile a stat.mtime > b stat.mtime
  * @deprecated Use {@link compareFileAsync}
  */
 function compareFile(a, b, next, errHandler) {
-    const handle = errHandler !== null && errHandler !== void 0 ? errHandler : ((_err, cb) => cb());
+    const handle = errHandler ?? ((_err, cb) => cb());
     compareFileAsync(a, b).then(r => handle(null, () => next(null, r))).catch(ex => handle(ex, () => next(ex)));
 }
 /** compareFileSync a stat.mtime > b stat.mtime */
@@ -208,17 +168,15 @@ function isExists(path, next) {
  * @param path Path to check.
  * @returns Promise resolving to an object with exists and the resolved absolute url.
  */
-function isExistsAsync(path) {
-    return __awaiter(this, void 0, void 0, function* () {
-        const url = _path.resolve(path);
-        try {
-            yield _fsp.stat(url);
-            return { exists: true, url };
-        }
-        catch (ex) {
-            return { exists: false, url };
-        }
-    });
+async function isExistsAsync(path) {
+    const url = _path.resolve(path);
+    try {
+        await _fsp.stat(url);
+        return { exists: true, url };
+    }
+    catch (ex) {
+        return { exists: false, url };
+    }
 }
 /**
  * Reads a file and parses it as JSON, removing a leading BOM.
@@ -226,17 +184,15 @@ function isExistsAsync(path) {
  * @param absPath Absolute path of the JSON file.
  * @returns Promise resolving to the parsed data, or null if the file is empty; rejects on read or parse errors.
  */
-function readJsonAsync(absPath) {
-    return __awaiter(this, void 0, void 0, function* () {
-        const data = yield _fsp.readFile(absPath);
-        if (!data || data.length === 0)
-            return null;
-        return JSON.parse(data.toString("utf8").replace(/^\uFEFF/, ''));
-    });
+async function readJsonAsync(absPath) {
+    const data = await _fsp.readFile(absPath);
+    if (!data || data.length === 0)
+        return null;
+    return JSON.parse(data.toString("utf8").replace(/^\uFEFF/, ''));
 }
 /** @deprecated Use {@link readJsonAsync} */
 function readJson(absPath, next, errHandler) {
-    const handle = errHandler !== null && errHandler !== void 0 ? errHandler : ((_err, cb) => cb());
+    const handle = errHandler ?? ((_err, cb) => cb());
     readJsonAsync(absPath).then(rs => {
         handle(null, () => next(null, rs));
     }).catch(ex => handle(ex, () => next(ex)));
@@ -262,7 +218,7 @@ function readJsonSync(absPath) {
     try {
         return readJsonSyncUnsafe(absPath);
     }
-    catch (_a) {
+    catch {
         return null;
     }
 }
@@ -272,23 +228,21 @@ function readJsonSync(absPath) {
  * @param path Directory path to check or create.
  * @returns Promise resolving to true if the directory exists or was created, false otherwise.
  */
-function mkdirCheckAndCreateAsync(path) {
-    return __awaiter(this, void 0, void 0, function* () {
-        if (!path)
-            return false;
+async function mkdirCheckAndCreateAsync(path) {
+    if (!path)
+        return false;
+    try {
+        await _fsp.stat(path);
+        return true;
+    }
+    catch {
         try {
-            yield _fsp.stat(path);
+            await _fsp.mkdir(path);
             return true;
         }
-        catch (_a) {
-            try {
-                yield _fsp.mkdir(path);
-                return true;
-            }
-            catch (_b) { }
-        }
-        return false;
-    });
+        catch { }
+    }
+    return false;
 }
 /**
  * Creates a directory path, including missing parent directories. Throws if arguments are missing,
@@ -298,52 +252,50 @@ function mkdirCheckAndCreateAsync(path) {
  * @param targetDir Optional sub-path to create under rootDir.
  * @returns Promise that resolves once the directories exist or already existed.
  */
-function mkdirAsyncx(rootDir, targetDir) {
-    return __awaiter(this, void 0, void 0, function* () {
-        if (!rootDir || rootDir.length === 0) {
-            throw new Error("Argument missing...");
-        }
-        let fullPath = "";
-        let sep = "";
-        if (targetDir && targetDir.length > 0) {
-            if (targetDir.charAt(0) === '.')
-                throw new Error("No need to defined start point....");
-            fullPath = _path.join(rootDir, targetDir);
-            sep = "/";
-        }
-        else {
-            fullPath = _path.resolve(rootDir);
-            // so we've to start form drive:\
-            targetDir = fullPath;
-            sep = _path.sep;
-            rootDir = _path.isAbsolute(targetDir) ? sep : '';
-        }
-        let rootState = null;
-        try {
-            rootState = yield _fsp.stat(fullPath);
-            if (rootState.isDirectory())
-                return;
-        }
-        catch (_a) { }
-        if (rootState !== null) {
-            throw new Error("Invalid path found...");
-        }
-        if (_path.parse(fullPath).ext)
-            throw new Error("Directory should be end without extension....");
-        const tobeCreate = [];
-        targetDir.split(sep).reduce((parentDir, childDir) => {
-            const curDir = _path.resolve(parentDir, childDir);
-            tobeCreate.push(curDir);
-            return curDir;
-        }, rootDir);
-        for (const part of tobeCreate) {
-            yield mkdirCheckAndCreateAsync(part);
-        }
-    });
+async function mkdirAsyncx(rootDir, targetDir) {
+    if (!rootDir || rootDir.length === 0) {
+        throw new Error("Argument missing...");
+    }
+    let fullPath = "";
+    let sep = "";
+    if (targetDir && targetDir.length > 0) {
+        if (targetDir.charAt(0) === '.')
+            throw new Error("No need to defined start point....");
+        fullPath = _path.join(rootDir, targetDir);
+        sep = "/";
+    }
+    else {
+        fullPath = _path.resolve(rootDir);
+        // so we've to start form drive:\
+        targetDir = fullPath;
+        sep = _path.sep;
+        rootDir = _path.isAbsolute(targetDir) ? sep : '';
+    }
+    let rootState = null;
+    try {
+        rootState = await _fsp.stat(fullPath);
+        if (rootState.isDirectory())
+            return;
+    }
+    catch { }
+    if (rootState !== null) {
+        throw new Error("Invalid path found...");
+    }
+    if (_path.parse(fullPath).ext)
+        throw new Error("Directory should be end without extension....");
+    const tobeCreate = [];
+    targetDir.split(sep).reduce((parentDir, childDir) => {
+        const curDir = _path.resolve(parentDir, childDir);
+        tobeCreate.push(curDir);
+        return curDir;
+    }, rootDir);
+    for (const part of tobeCreate) {
+        await mkdirCheckAndCreateAsync(part);
+    }
 }
 /** @deprecated Use {@link mkdirAsyncx} */
 function mkdir(rootDir, targetDir, next, errHandler) {
-    const handle = errHandler !== null && errHandler !== void 0 ? errHandler : ((_err, cb) => cb());
+    const handle = errHandler ?? ((_err, cb) => cb());
     mkdirAsyncx(rootDir, targetDir).then(() => handle(null, () => next(null))).catch(ex => handle(ex, () => next(ex)));
 }
 /**
@@ -389,14 +341,12 @@ function mkdirSync(rootDir, targetDir) {
     return _fs.existsSync(fullPath);
 }
 /** Remove a file or a directory (recursively). Rejects when `path` does not exist. */
-function rmdirAsync(path) {
-    return __awaiter(this, void 0, void 0, function* () {
-        const stats = yield _fsp.stat(path);
-        if (stats.isDirectory()) {
-            return yield _fsp.rm(path, { recursive: true, force: true });
-        }
-        yield _fsp.unlink(path);
-    });
+async function rmdirAsync(path) {
+    const stats = await _fsp.stat(path);
+    if (stats.isDirectory()) {
+        return await _fsp.rm(path, { recursive: true, force: true });
+    }
+    await _fsp.unlink(path);
 }
 /** @deprecated Use {@link rmdirAsync} */
 function rmdir(path, next, errHandler) {
@@ -430,21 +380,19 @@ function unlink(path, next) {
  * Copy `src` file to `dest`. An existing `dest` file is replaced.
  * Both paths must be file paths (with an extension).
  */
-function copyFileAsync(src, dest) {
-    return __awaiter(this, void 0, void 0, function* () {
-        if (!_path.parse(src).ext)
-            throw new Error("Source file path required....");
-        if (!_path.parse(dest).ext)
-            throw new Error("Dest file path required....");
-        try {
-            yield _fsp.stat(src);
-        }
-        catch (_a) {
-            throw new Error(`Source directory not found ${src}`);
-        }
-        yield _fsp.rm(dest, { force: true });
-        yield _fsp.copyFile(src, dest);
-    });
+async function copyFileAsync(src, dest) {
+    if (!_path.parse(src).ext)
+        throw new Error("Source file path required....");
+    if (!_path.parse(dest).ext)
+        throw new Error("Dest file path required....");
+    try {
+        await _fsp.stat(src);
+    }
+    catch {
+        throw new Error(`Source directory not found ${src}`);
+    }
+    await _fsp.rm(dest, { force: true });
+    await _fsp.copyFile(src, dest);
 }
 /** @deprecated Use {@link copyFileAsync} */
 function copyFile(src, dest, next, errHandler) {
@@ -471,17 +419,15 @@ function copyFileSync(src, dest) {
     _fs.copyFileSync(src, dest);
 }
 /** Copy a file or a directory (recursively) from `src` to `dest`. */
-function copyDirAsync(src, dest) {
-    return __awaiter(this, void 0, void 0, function* () {
-        const stats = yield _fsp.stat(src);
-        if (!stats.isDirectory()) {
-            yield _fsp.copyFile(src, dest);
-            return;
-        }
-        yield mkdirAsyncx(dest);
-        const files = yield _fsp.readdir(src);
-        yield Promise.all(files.map((name) => copyDirAsync(_path.join(src, name), _path.join(dest, name))));
-    });
+async function copyDirAsync(src, dest) {
+    const stats = await _fsp.stat(src);
+    if (!stats.isDirectory()) {
+        await _fsp.copyFile(src, dest);
+        return;
+    }
+    await mkdirAsyncx(dest);
+    const files = await _fsp.readdir(src);
+    await Promise.all(files.map((name) => copyDirAsync(_path.join(src, name), _path.join(dest, name))));
 }
 /** @deprecated Use {@link copyDirAsync} */
 function copyDir(src, dest, next, errHandler) {
@@ -510,67 +456,42 @@ function copyDirSync(src, dest) {
 }
 /** Async */
 /** opendir async */
-function opendirAsync(absolute) {
-    return __awaiter(this, void 0, void 0, function* () {
-        return yield _fsp.opendir(absolute);
-    });
+async function opendirAsync(absolute) {
+    return await _fsp.opendir(absolute);
 }
 /** Get all file(s) async from given directory */
-function getFilesAsync(dir, recursive) {
-    return __asyncGenerator(this, arguments, function* getFilesAsync_1() {
-        var _a, e_1, _b, _c;
-        try {
-            for (var _d = true, _e = __asyncValues(yield __await(opendirAsync(dir))), _f; _f = yield __await(_e.next()), _a = _f.done, !_a; _d = true) {
-                _c = _f.value;
-                _d = false;
-                const d = _c;
-                const entry = _path.join(dir, d.name);
-                if (d.isDirectory()) {
-                    if (recursive)
-                        yield __await(yield* __asyncDelegator(__asyncValues(yield __await(getFilesAsync(entry, recursive)))));
-                }
-                else {
-                    if (d.isFile())
-                        yield yield __await(entry);
-                }
-            }
+async function* getFilesAsync(dir, recursive) {
+    for await (const d of await opendirAsync(dir)) {
+        const entry = _path.join(dir, d.name);
+        if (d.isDirectory()) {
+            if (recursive)
+                yield* await getFilesAsync(entry, recursive);
         }
-        catch (e_1_1) { e_1 = { error: e_1_1 }; }
-        finally {
-            try {
-                if (!_d && !_a && (_b = _e.return)) yield __await(_b.call(_e));
-            }
-            finally { if (e_1) throw e_1.error; }
+        else {
+            if (d.isFile())
+                yield entry;
         }
-    });
+    }
 }
 /** unlink Async */
-function unlinkAsync(absolute) {
-    return __awaiter(this, void 0, void 0, function* () {
-        yield _fsp.unlink(absolute);
-    });
+async function unlinkAsync(absolute) {
+    await _fsp.unlink(absolute);
 }
 /** WriteFile Async */
-function writeFileAsync(absolute, data) {
-    return __awaiter(this, void 0, void 0, function* () {
-        yield _fsp.writeFile(absolute, data, { flag: 'w' });
-    });
+async function writeFileAsync(absolute, data) {
+    await _fsp.writeFile(absolute, data, { flag: 'w' });
 }
 /** Make Dir Async */
-function mkdirAsync(errHandler, rootDir, targetDir) {
-    return __awaiter(this, void 0, void 0, function* () {
-        try {
-            yield mkdirAsyncx(rootDir, targetDir);
-        }
-        catch (ex) {
-            errHandler(ex, () => { });
-        }
-    });
+async function mkdirAsync(errHandler, rootDir, targetDir) {
+    try {
+        await mkdirAsyncx(rootDir, targetDir);
+    }
+    catch (ex) {
+        errHandler(ex, () => { });
+    }
 }
 /** Check File or Dir is exists */
-function existsAsync(path) {
-    return __awaiter(this, void 0, void 0, function* () {
-        return (yield isExistsAsync(path)).exists;
-    });
+async function existsAsync(path) {
+    return (await isExistsAsync(path)).exists;
 }
 //# sourceMappingURL=fsw.js.map

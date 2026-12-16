@@ -51,15 +51,6 @@ var __importStar = (this && this.__importStar) || (function () {
         return result;
     };
 })();
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.Response = void 0;
 // 4:08 PM 2/7/2026
@@ -170,21 +161,13 @@ class Response extends node_http_1.ServerResponse {
     /**
      * Indicates whether the response is still considered alive (usable) for further processing.
      *
-     * @returns True unless it has been explicitly marked as not alive; defaults to true.
+     * `this.socket` is not checked: it is null while a pipelined request waits for its turn. Node marks
+     * the response destroyed when it closes.
+     *
+     * @returns False once the response is closed or the client connection is gone.
      */
     get isAlive() {
-        if (this._isAlive !== undefined)
-            return this._isAlive;
-        this._isAlive = true;
-        return this._isAlive;
-    }
-    /**
-     * Marks the response as alive or no longer alive.
-     *
-     * @param val The alive flag to store.
-     */
-    set isAlive(val) {
-        this._isAlive = val;
+        return !this.destroyed && !this.req?.socket?.destroyed;
     }
     /**
      * Gets the HTTP method of the originating request recorded on this response.
@@ -327,11 +310,9 @@ class Response extends node_http_1.ServerResponse {
             default:
                 throw new TypeError(`Unsupported response body type: ${typeof chunk}.`);
         }
-        const buffer = Buffer.isBuffer(chunk)
-            ? chunk
-            : Buffer.from(chunk, "utf8");
-        this.set("Content-Length", buffer.length);
-        this.end(buffer);
+        this.set("Content-Length", Buffer.byteLength(chunk));
+        // A string is sent as is: Node joins it with the headers into a single socket write.
+        this.end(chunk);
         // pipeline(
         //     Readable.from([buffer]), this,
         //     (error) => this._onCompressionError(error)
@@ -414,7 +395,7 @@ class Response extends node_http_1.ServerResponse {
      * @returns True if the response is not alive or an error response was sent; false otherwise.
      */
     sendIfError(err) {
-        if (!this.isAlive)
+        if (this.headersSent || !this.isAlive)
             return true;
         if (!err || !app_util_1.Util.isError(err))
             return false;
@@ -431,8 +412,7 @@ class Response extends node_http_1.ServerResponse {
      * @param next Optional callback invoked with an error if compression fails.
      */
     json(body, compress, next) {
-        const buffer = Buffer.from(JSON.stringify(body), "utf8");
-        return this._compressData(buffer, "json", compress, next);
+        return this._compressData(JSON.stringify(body), "json", compress, next);
     }
     /**
      * Compresses the given data with the requested compression type and sends it with the given content
@@ -444,8 +424,7 @@ class Response extends node_http_1.ServerResponse {
      * @param next Optional callback invoked with an error if compression fails.
      */
     compress(data, contentType, compress, next) {
-        const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data);
-        return this._compressData(buffer, contentType, compress, next);
+        return this._compressData(data, contentType, compress, next);
     }
     /**
      * Compresses the specified response payload when enabled and the payload
@@ -458,27 +437,28 @@ class Response extends node_http_1.ServerResponse {
      * - BROTLI
      *
      * @private
-     * @param {Buffer} buffer - The response payload.
+     * @param {string | Buffer} data - The response payload.
      * @param {string} contentType - The MIME type or file extension used to determine the response Content-Type.
      * @param {CompressionType} [compress] - The compression algorithm to apply.
      * @param {(err: Error) => void} [next] - Invoked if compression fails.
      * @returns {void}
      * @throws {Error} Thrown if the specified compression algorithm is not supported.
      */
-    _compressData(buffer, contentType, compress, next) {
+    _compressData(data, contentType, compress, next) {
         if (this.headersSent) {
             throw new Error("Header already flushed.");
         }
-        const contentLength = buffer.length;
+        const contentLength = Buffer.byteLength(data);
         const shouldCompress = !compress ? false : (contentLength >= COMPRESSION_THRESHOLD);
         const statusCode = this._statusCode > 0 ? this._statusCode : 200;
         if (!shouldCompress) {
-            this.status(statusCode, getCommonHeader(_mimeType.getMimeType(contentType), contentLength)).end(buffer);
+            this.status(statusCode, getCommonHeader(_mimeType.getMimeType(contentType), contentLength)).end(data); // a string is joined with the headers into a single socket write
             return;
         }
         if (!(compress === 'gzip' || compress === "br")) {
             throw new Error(`This compression type "${compress}" not supported.`);
         }
+        const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data);
         if (contentLength <= DEFAULT_MAX_MEMORY_COMPRESS_SIZE) {
             return void this._memoryCompress(buffer, contentType, compress, statusCode, next);
         }
@@ -513,7 +493,7 @@ class Response extends node_http_1.ServerResponse {
         }
         console.error('Pipeline error:', error);
         this.sendIfError(error);
-        next === null || next === void 0 ? void 0 : next(error);
+        next?.(error);
     }
     /**
      * Compresses the response payload entirely in memory.
@@ -533,20 +513,18 @@ class Response extends node_http_1.ServerResponse {
      * @param {(err: Error) => void} [next] - Optional callback invoked if compression fails.
      * @returns {void}
      */
-    _memoryCompress(buffer, contentType, compress, statusCode, next) {
-        return __awaiter(this, void 0, void 0, function* () {
-            let compressed;
-            let error;
-            try {
-                compressed = compress === 'gzip'
-                    ? yield _gzipAsync(buffer, GZIP_OPTIONS)
-                    : yield _brotliAsync(buffer, BROTLI_OPTIONS);
-            }
-            catch (ex) {
-                error = ex;
-            }
-            this._onCompress(contentType, compressed, compress, statusCode, next, error);
-        });
+    async _memoryCompress(buffer, contentType, compress, statusCode, next) {
+        let compressed;
+        let error;
+        try {
+            compressed = compress === 'gzip'
+                ? await _gzipAsync(buffer, GZIP_OPTIONS)
+                : await _brotliAsync(buffer, BROTLI_OPTIONS);
+        }
+        catch (ex) {
+            error = ex;
+        }
+        this._onCompress(contentType, compressed, compress, statusCode, next, error);
     }
     /**
      * Handles the completion of a compression operation and sends the
@@ -571,7 +549,7 @@ class Response extends node_http_1.ServerResponse {
             return;
         }
         if (error) {
-            next === null || next === void 0 ? void 0 : next(error);
+            next?.(error);
             this.sendIfError(error);
             return;
         }

@@ -51,15 +51,6 @@ var __importStar = (this && this.__importStar) || (function () {
         return result;
     };
 })();
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.FileInfoCacheHandler = exports.FileDescription = void 0;
 // 10:56 AM 8/1/2022
@@ -159,26 +150,24 @@ class FileInfoCacheHandler {
      * @param force If true, bypasses the cache and stats again.
      * @returns A Promise resolving to a description with existence, resolved path and stats.
      */
-    statAsync(path, force) {
-        return __awaiter(this, void 0, void 0, function* () {
-            if (!force) {
-                const info = this._pathCache.get(path) || this._missCache.get(path);
-                if (info)
-                    return info;
-            }
-            const url = _path.resolve(path);
-            try {
-                const stat = yield _fsp.stat(url);
-                const desc = new FileDescription(true, url, stat);
-                this._remember(path, desc);
-                return desc;
-            }
-            catch (_a) {
-                const desc = new FileDescription(false, url, null);
-                this._remember(path, desc);
-                return desc;
-            }
-        });
+    async statAsync(path, force) {
+        if (!force) {
+            const info = this._pathCache.get(path) || this._missCache.get(path);
+            if (info)
+                return info;
+        }
+        const url = _path.resolve(path);
+        try {
+            const stat = await _fsp.stat(url);
+            const desc = new FileDescription(true, url, stat);
+            this._remember(path, desc);
+            return desc;
+        }
+        catch {
+            const desc = new FileDescription(false, url, null);
+            this._remember(path, desc);
+            return desc;
+        }
     }
     /** @deprecated Use {@link statAsync} */
     stat(path, next, force) {
@@ -191,14 +180,12 @@ class FileInfoCacheHandler {
      * @param force If true, bypasses the cache.
      * @returns A Promise resolving to an object with exists and the resolved url.
      */
-    existsAsync(path, force) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const desc = yield this.statAsync(path, force);
-            return {
-                url: desc.url,
-                exists: desc.exists
-            };
-        });
+    async existsAsync(path, force) {
+        const desc = await this.statAsync(path, force);
+        return {
+            url: desc.url,
+            exists: desc.exists
+        };
     }
     /** @deprecated Use {@link existsAsync} */
     exists(path, next, force) {

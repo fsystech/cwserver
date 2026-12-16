@@ -18,7 +18,6 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-var _a;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.Request = void 0;
 // 4:03 PM 2/7/2026
@@ -35,7 +34,7 @@ const MOBILE_RE = /mobile/i;
  * This value is read from the `DEFAULT_CONTENT_COMPRESSION` environment
  * variable and defaults to `"gzip"` when not specified.
  */
-const _DEFAULT_CONTENT_COMPRESSION = (_a = process.env.DEFAULT_CONTENT_COMPRESSION) !== null && _a !== void 0 ? _a : "gzip";
+const _DEFAULT_CONTENT_COMPRESSION = process.env.DEFAULT_CONTENT_COMPRESSION ?? "gzip";
 class Request extends node_http_1.IncomingMessage {
     /**
      * Detects whether the request comes from a mobile device by testing the User-Agent header; the result

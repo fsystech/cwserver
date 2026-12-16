@@ -98,8 +98,11 @@ const _writeStreamOptions = _isSEA ? {
 function createWriteStream(path, options) {
     if (!_isSEA)
         return _fs.createWriteStream(path, options);
-    return _fs.createWriteStream(path, Object.assign(Object.assign({}, _writeStreamOptions), (typeof options === "string"
-        ? { encoding: options }
-        : options)));
+    return _fs.createWriteStream(path, {
+        ..._writeStreamOptions,
+        ...(typeof options === "string"
+            ? { encoding: options }
+            : options)
+    });
 }
 //# sourceMappingURL=fs-compat.js.map

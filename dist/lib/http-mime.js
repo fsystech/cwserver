@@ -51,15 +51,6 @@ var __importStar = (this && this.__importStar) || (function () {
         return result;
     };
 })();
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -161,16 +152,14 @@ class MimeHandler {
      * @param size Size of the cache file in bytes.
      * @returns Promise that resolves once the entry is stored (or already present).
      */
-    static _holdCacheAsync(cachePath, lastChangeTime, size) {
-        return __awaiter(this, void 0, void 0, function* () {
-            if (this._mamCache.has(cachePath))
-                return;
-            const data = yield _fsp.readFile(cachePath);
-            this._mamCache.set(cachePath, {
-                lastChangeTime,
-                cfileSize: size,
-                gizipData: data
-            });
+    static async _holdCacheAsync(cachePath, lastChangeTime, size) {
+        if (this._mamCache.has(cachePath))
+            return;
+        const data = await _fsp.readFile(cachePath);
+        this._mamCache.set(cachePath, {
+            lastChangeTime,
+            cfileSize: size,
+            gizipData: data
         });
     }
     /**
@@ -185,93 +174,91 @@ class MimeHandler {
      * @param cachePath Path of the gzip cache file.
      * @returns Promise that resolves when the response has been sent or an error has been transferred.
      */
-    static servedFromServerFileCacheAsync(ctx, absPath, mimeType, fstat, cachePath) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const useFullOptimization = ctx.server.config.useFullOptimization;
-            const reqCacheHeader = http_cache_1.HttpCache.getChangedHeader(ctx.req.headers);
-            const desc = yield this._fileInfo.statAsync(cachePath);
-            const existsCachFile = desc.exists;
-            let lastChangeTime = 0, cfileSize = 0;
-            if (existsCachFile && desc.stats) {
-                cfileSize = desc.stats.size;
-                lastChangeTime = desc.stats.mtime.getTime();
-            }
-            let hasChanged = true;
-            if (existsCachFile) {
-                hasChanged = fstat.mtime.getTime() > lastChangeTime;
-            }
-            const etag = cfileSize !== 0 ? http_cache_1.HttpCache.getEtag(lastChangeTime, cfileSize) : undefined;
-            if (!hasChanged && existsCachFile && (reqCacheHeader.etag || reqCacheHeader.sinceModify)) {
-                let exit = false;
-                if (etag && reqCacheHeader.etag) {
-                    if (reqCacheHeader.etag === etag) {
-                        http_cache_1.HttpCache.writeCacheHeader(ctx.res, {}, ctx.server.config.cacheHeader);
-                        ctx.res.status(304, { 'Content-Type': mimeType }).send();
-                        if (useFullOptimization && cachePath) {
-                            yield this._holdCacheAsync(cachePath, lastChangeTime, cfileSize);
-                        }
-                        return;
-                    }
-                    exit = true;
-                }
-                if (reqCacheHeader.sinceModify && !exit) {
+    static async servedFromServerFileCacheAsync(ctx, absPath, mimeType, fstat, cachePath) {
+        const useFullOptimization = ctx.server.config.useFullOptimization;
+        const reqCacheHeader = http_cache_1.HttpCache.getChangedHeader(ctx.req.headers);
+        const desc = await this._fileInfo.statAsync(cachePath);
+        const existsCachFile = desc.exists;
+        let lastChangeTime = 0, cfileSize = 0;
+        if (existsCachFile && desc.stats) {
+            cfileSize = desc.stats.size;
+            lastChangeTime = desc.stats.mtime.getTime();
+        }
+        let hasChanged = true;
+        if (existsCachFile) {
+            hasChanged = fstat.mtime.getTime() > lastChangeTime;
+        }
+        const etag = cfileSize !== 0 ? http_cache_1.HttpCache.getEtag(lastChangeTime, cfileSize) : undefined;
+        if (!hasChanged && existsCachFile && (reqCacheHeader.etag || reqCacheHeader.sinceModify)) {
+            let exit = false;
+            if (etag && reqCacheHeader.etag) {
+                if (reqCacheHeader.etag === etag) {
                     http_cache_1.HttpCache.writeCacheHeader(ctx.res, {}, ctx.server.config.cacheHeader);
                     ctx.res.status(304, { 'Content-Type': mimeType }).send();
                     if (useFullOptimization && cachePath) {
-                        yield this._holdCacheAsync(cachePath, lastChangeTime, cfileSize);
+                        await this._holdCacheAsync(cachePath, lastChangeTime, cfileSize);
                     }
                     return;
                 }
+                exit = true;
             }
-            if (!hasChanged && existsCachFile) {
-                http_cache_1.HttpCache.writeCacheHeader(ctx.res, {
-                    lastChangeTime,
-                    etag: http_cache_1.HttpCache.getEtag(lastChangeTime, cfileSize)
-                }, ctx.server.config.cacheHeader);
-                ctx.res.status(200, {
-                    'Content-Type': mimeType,
-                    'Content-Encoding': 'gzip',
-                    'x-served-from': 'cache-file'
-                });
-                yield app_util_1.Util.pipeOutputStreamAsync(cachePath, ctx);
+            if (reqCacheHeader.sinceModify && !exit) {
+                http_cache_1.HttpCache.writeCacheHeader(ctx.res, {}, ctx.server.config.cacheHeader);
+                ctx.res.status(304, { 'Content-Type': mimeType }).send();
                 if (useFullOptimization && cachePath) {
-                    yield this._holdCacheAsync(cachePath, lastChangeTime, cfileSize);
+                    await this._holdCacheAsync(cachePath, lastChangeTime, cfileSize);
                 }
                 return;
             }
-            const rstream = _fs.createReadStream(absPath);
-            const wstream = fsCompat.createWriteStream(cachePath);
-            try {
-                yield pipelineAsync(rstream, app_util_1.Util.createGzip(), wstream);
-                if (ctx.isDisposed)
-                    return;
-                const cdesc = yield this._fileInfo.statAsync(cachePath, true);
-                if (ctx.isDisposed)
-                    return;
-                if (!cdesc.stats) {
-                    ctx.next(404, true);
-                    return;
-                }
-                lastChangeTime = cdesc.stats.mtime.getTime();
-                http_cache_1.HttpCache.writeCacheHeader(ctx.res, {
-                    lastChangeTime,
-                    etag: http_cache_1.HttpCache.getEtag(lastChangeTime, cdesc.stats.size)
-                }, ctx.server.config.cacheHeader);
-                ctx.res.status(200, { 'Content-Type': mimeType, 'Content-Encoding': 'gzip' });
-                yield app_util_1.Util.pipeOutputStreamAsync(cachePath, ctx);
-                if (useFullOptimization && cachePath) {
-                    yield this._holdCacheAsync(cachePath, lastChangeTime, cdesc.stats.size);
-                }
+        }
+        if (!hasChanged && existsCachFile) {
+            http_cache_1.HttpCache.writeCacheHeader(ctx.res, {
+                lastChangeTime,
+                etag: http_cache_1.HttpCache.getEtag(lastChangeTime, cfileSize)
+            }, ctx.server.config.cacheHeader);
+            ctx.res.status(200, {
+                'Content-Type': mimeType,
+                'Content-Encoding': 'gzip',
+                'x-served-from': 'cache-file'
+            });
+            await app_util_1.Util.pipeOutputStreamAsync(cachePath, ctx);
+            if (useFullOptimization && cachePath) {
+                await this._holdCacheAsync(cachePath, lastChangeTime, cfileSize);
+            }
+            return;
+        }
+        const rstream = _fs.createReadStream(absPath);
+        const wstream = fsCompat.createWriteStream(cachePath);
+        try {
+            await pipelineAsync(rstream, app_util_1.Util.createGzip(), wstream);
+            if (ctx.isDisposed)
+                return;
+            const cdesc = await this._fileInfo.statAsync(cachePath, true);
+            if (ctx.isDisposed)
+                return;
+            if (!cdesc.stats) {
+                ctx.next(404, true);
                 return;
             }
-            catch (ex) {
-                ctx.transferError(ex);
+            lastChangeTime = cdesc.stats.mtime.getTime();
+            http_cache_1.HttpCache.writeCacheHeader(ctx.res, {
+                lastChangeTime,
+                etag: http_cache_1.HttpCache.getEtag(lastChangeTime, cdesc.stats.size)
+            }, ctx.server.config.cacheHeader);
+            ctx.res.status(200, { 'Content-Type': mimeType, 'Content-Encoding': 'gzip' });
+            await app_util_1.Util.pipeOutputStreamAsync(cachePath, ctx);
+            if (useFullOptimization && cachePath) {
+                await this._holdCacheAsync(cachePath, lastChangeTime, cdesc.stats.size);
             }
-            finally {
-                (0, destroy_1.default)(rstream);
-                (0, destroy_1.default)(wstream);
-            }
-        });
+            return;
+        }
+        catch (ex) {
+            ctx.transferError(ex);
+        }
+        finally {
+            (0, destroy_1.default)(rstream);
+            (0, destroy_1.default)(wstream);
+        }
     }
     /**
      * Serves a file with caching disabled (max-age 0, server revalidate), gzip-compressing it on the fly
@@ -284,34 +271,32 @@ class MimeHandler {
      * @param size File size in bytes, used as Content-Length for uncompressed output.
      * @returns Promise that resolves when the file has been streamed.
      */
-    static servedNoChacheAsync(ctx, absPath, mimeType, isGzip, size) {
-        return __awaiter(this, void 0, void 0, function* () {
-            http_cache_1.HttpCache.writeCacheHeader(ctx.res, {
-                lastChangeTime: void 0,
-                etag: void 0
-            }, { maxAge: 0, serverRevalidate: true });
-            if (ctx.server.config.staticFile.compression && isGzip) {
-                ctx.res.status(200, {
-                    'Content-Type': mimeType,
-                    'Content-Encoding': 'gzip'
-                });
-                const rstream = _fs.createReadStream(absPath);
-                try {
-                    yield pipelineAsync(rstream, app_util_1.Util.createGzip(app_util_1.Util.GZIP_STREAM_LEVEL), ctx.res);
-                }
-                catch (ex) {
-                    ctx.transferError(ex);
-                }
-                finally {
-                    (0, destroy_1.default)(rstream);
-                }
-                return;
-            }
+    static async servedNoChacheAsync(ctx, absPath, mimeType, isGzip, size) {
+        http_cache_1.HttpCache.writeCacheHeader(ctx.res, {
+            lastChangeTime: void 0,
+            etag: void 0
+        }, { maxAge: 0, serverRevalidate: true });
+        if (ctx.server.config.staticFile.compression && isGzip) {
             ctx.res.status(200, {
-                'Content-Type': mimeType, 'Content-Length': size
+                'Content-Type': mimeType,
+                'Content-Encoding': 'gzip'
             });
-            yield app_util_1.Util.pipeOutputStreamAsync(absPath, ctx);
+            const rstream = _fs.createReadStream(absPath);
+            try {
+                await pipelineAsync(rstream, app_util_1.Util.createGzip(app_util_1.Util.GZIP_STREAM_LEVEL), ctx.res);
+            }
+            catch (ex) {
+                ctx.transferError(ex);
+            }
+            finally {
+                (0, destroy_1.default)(rstream);
+            }
+            return;
+        }
+        ctx.res.status(200, {
+            'Content-Type': mimeType, 'Content-Length': size
         });
+        await app_util_1.Util.pipeOutputStreamAsync(absPath, ctx);
     }
     /**
      * Serves a file directly with cache headers, replying 304 when validators match. Streams gzip when
@@ -325,74 +310,70 @@ class MimeHandler {
      * @param fstat File stats used to compute the ETag and modification time.
      * @returns Promise that resolves when the response has been sent.
      */
-    static servedFromFileAsync(ctx, absPath, mimeType, isGzip, fstat) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const reqCachHeader = http_cache_1.HttpCache.getChangedHeader(ctx.req.headers);
-            const lastChangeTime = fstat.mtime.getTime();
-            const curEtag = http_cache_1.HttpCache.getEtag(lastChangeTime, fstat.size);
-            if ((reqCachHeader.etag && reqCachHeader.etag === curEtag) ||
-                (reqCachHeader.sinceModify && reqCachHeader.sinceModify === lastChangeTime)) {
-                http_cache_1.HttpCache.writeCacheHeader(ctx.res, {}, ctx.server.config.cacheHeader);
-                ctx.res.status(304, { 'Content-Type': mimeType }).send();
-                return;
+    static async servedFromFileAsync(ctx, absPath, mimeType, isGzip, fstat) {
+        const reqCachHeader = http_cache_1.HttpCache.getChangedHeader(ctx.req.headers);
+        const lastChangeTime = fstat.mtime.getTime();
+        const curEtag = http_cache_1.HttpCache.getEtag(lastChangeTime, fstat.size);
+        if ((reqCachHeader.etag && reqCachHeader.etag === curEtag) ||
+            (reqCachHeader.sinceModify && reqCachHeader.sinceModify === lastChangeTime)) {
+            http_cache_1.HttpCache.writeCacheHeader(ctx.res, {}, ctx.server.config.cacheHeader);
+            ctx.res.status(304, { 'Content-Type': mimeType }).send();
+            return;
+        }
+        http_cache_1.HttpCache.writeCacheHeader(ctx.res, {
+            lastChangeTime,
+            etag: curEtag
+        }, ctx.server.config.cacheHeader);
+        if (ctx.server.config.staticFile.compression && isGzip) {
+            ctx.res.status(200, { 'Content-Type': mimeType, 'Content-Encoding': 'gzip' });
+            const rstream = _fs.createReadStream(absPath);
+            try {
+                await pipelineAsync(rstream, app_util_1.Util.createGzip(app_util_1.Util.GZIP_STREAM_LEVEL), ctx.res);
             }
-            http_cache_1.HttpCache.writeCacheHeader(ctx.res, {
-                lastChangeTime,
-                etag: curEtag
-            }, ctx.server.config.cacheHeader);
-            if (ctx.server.config.staticFile.compression && isGzip) {
-                ctx.res.status(200, { 'Content-Type': mimeType, 'Content-Encoding': 'gzip' });
-                const rstream = _fs.createReadStream(absPath);
-                try {
-                    yield pipelineAsync(rstream, app_util_1.Util.createGzip(app_util_1.Util.GZIP_STREAM_LEVEL), ctx.res);
-                }
-                catch (ex) {
-                    ctx.transferError(ex);
-                }
-                finally {
-                    (0, destroy_1.default)(rstream);
-                }
-                return;
+            catch (ex) {
+                ctx.transferError(ex);
             }
-            if (ctx.server.config.useFullOptimization
-                && fstat.size <= RAW_CACHE_MAX_FILE_SIZE) {
-                return yield this._sendRaw(ctx, absPath, mimeType, fstat);
+            finally {
+                (0, destroy_1.default)(rstream);
             }
-            ctx.res.status(200, { 'Content-Type': mimeType });
-            yield app_util_1.Util.pipeOutputStreamAsync(absPath, ctx);
-        });
+            return;
+        }
+        if (ctx.server.config.useFullOptimization
+            && fstat.size <= RAW_CACHE_MAX_FILE_SIZE) {
+            return await this._sendRaw(ctx, absPath, mimeType, fstat);
+        }
+        ctx.res.status(200, { 'Content-Type': mimeType });
+        await app_util_1.Util.pipeOutputStreamAsync(absPath, ctx);
     }
     /**
      * Serve a small, uncompressed file from memory.
      * The cache entry is validated against the `stat` of the file.
      */
-    static _sendRaw(ctx, absPath, mimeType, fstat) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const mtime = fstat.mtime.getTime();
-            let info = this._rawCache.get(absPath);
-            if (!info || info.mtime !== mtime || info.size !== fstat.size) {
-                let data;
-                try {
-                    data = yield _fsp.readFile(absPath);
-                }
-                catch (ex) {
-                    if (ctx.isDisposed)
-                        return;
-                    return ctx.transferError(ex);
-                }
-                if (this._rawCache.size >= RAW_CACHE_MAX_ENTRIES) {
-                    // Map keeps insertion order; drop the oldest entry
-                    this._rawCache.delete(this._rawCache.keys().next().value);
-                }
-                info = { size: fstat.size, mtime, data };
-                this._rawCache.set(absPath, info);
+    static async _sendRaw(ctx, absPath, mimeType, fstat) {
+        const mtime = fstat.mtime.getTime();
+        let info = this._rawCache.get(absPath);
+        if (!info || info.mtime !== mtime || info.size !== fstat.size) {
+            let data;
+            try {
+                data = await _fsp.readFile(absPath);
             }
-            if (ctx.isDisposed)
-                return;
-            ctx.res.status(200, {
-                'Content-Type': mimeType, 'Content-Length': info.data.length
-            }).end(info.data);
-        });
+            catch (ex) {
+                if (ctx.isDisposed)
+                    return;
+                return ctx.transferError(ex);
+            }
+            if (this._rawCache.size >= RAW_CACHE_MAX_ENTRIES) {
+                // Map keeps insertion order; drop the oldest entry
+                this._rawCache.delete(this._rawCache.keys().next().value);
+            }
+            info = { size: fstat.size, mtime, data };
+            this._rawCache.set(absPath, info);
+        }
+        if (ctx.isDisposed)
+            return;
+        ctx.res.status(200, {
+            'Content-Type': mimeType, 'Content-Length': info.data.length
+        }).end(info.data);
     }
     /**
      * Chooses the delivery strategy for a static file (favicon, live streaming, no-cache, plain file or
@@ -405,44 +386,42 @@ class MimeHandler {
      * @param cachePath Path of the gzip cache file, or empty when file caching is off.
      * @returns Promise that resolves when the response has been handled.
      */
-    static _renderAsync(ctx, mimeType, absPath, stat, cachePath) {
-        return __awaiter(this, void 0, void 0, function* () {
-            ctx.req.setSocketNoDelay(true);
-            if (ctx.path.indexOf('favicon.ico') > -1) {
-                http_cache_1.HttpCache.writeCacheHeader(ctx.res, {
-                    lastChangeTime: void 0, etag: void 0
-                }, {
-                    maxAge: ctx.server.config.cacheHeader.maxAge,
-                    serverRevalidate: false
-                });
-                ctx.res.status(200, { 'Content-Type': mimeType });
-                return yield app_util_1.Util.pipeOutputStreamAsync(absPath, ctx);
+    static async _renderAsync(ctx, mimeType, absPath, stat, cachePath) {
+        ctx.req.setSocketNoDelay(true);
+        if (ctx.path.indexOf('favicon.ico') > -1) {
+            http_cache_1.HttpCache.writeCacheHeader(ctx.res, {
+                lastChangeTime: void 0, etag: void 0
+            }, {
+                maxAge: ctx.server.config.cacheHeader.maxAge,
+                serverRevalidate: false
+            });
+            ctx.res.status(200, { 'Content-Type': mimeType });
+            return await app_util_1.Util.pipeOutputStreamAsync(absPath, ctx);
+        }
+        if (ctx.server.config.liveStream.indexOf(ctx.extension) > -1) {
+            return web_streamer_1.Streamer.stream(ctx, absPath, mimeType, stat);
+        }
+        let noCache = false;
+        const taskDeff = TaskDeff.find(a => a.ext === ctx.extension);
+        let isGzip = (!ctx.server.config.staticFile.compression ? false : http_cache_1.HttpCache.isAcceptedEncoding(ctx.req.headers, "gzip"));
+        if (isGzip) {
+            if (ctx.server.config.staticFile.minCompressionSize > 0 && stat.size < ctx.server.config.staticFile.minCompressionSize) {
+                isGzip = false;
             }
-            if (ctx.server.config.liveStream.indexOf(ctx.extension) > -1) {
-                return web_streamer_1.Streamer.stream(ctx, absPath, mimeType, stat);
-            }
-            let noCache = false;
-            const taskDeff = TaskDeff.find(a => a.ext === ctx.extension);
-            let isGzip = (!ctx.server.config.staticFile.compression ? false : http_cache_1.HttpCache.isAcceptedEncoding(ctx.req.headers, "gzip"));
+        }
+        if (taskDeff) {
+            noCache = taskDeff.cache === false;
             if (isGzip) {
-                if (ctx.server.config.staticFile.minCompressionSize > 0 && stat.size < ctx.server.config.staticFile.minCompressionSize) {
-                    isGzip = false;
-                }
+                isGzip = taskDeff.gzip;
             }
-            if (taskDeff) {
-                noCache = taskDeff.cache === false;
-                if (isGzip) {
-                    isGzip = taskDeff.gzip;
-                }
-            }
-            if (noCache === true || ctx.server.config.noCache.indexOf(ctx.extension) > -1) {
-                return yield this.servedNoChacheAsync(ctx, absPath, mimeType, isGzip, stat.size);
-            }
-            if (!isGzip || (ctx.server.config.staticFile.fileCache === false)) {
-                return yield this.servedFromFileAsync(ctx, absPath, mimeType, isGzip, stat);
-            }
-            return yield this.servedFromServerFileCacheAsync(ctx, absPath, mimeType, stat, cachePath);
-        });
+        }
+        if (noCache === true || ctx.server.config.noCache.indexOf(ctx.extension) > -1) {
+            return await this.servedNoChacheAsync(ctx, absPath, mimeType, isGzip, stat.size);
+        }
+        if (!isGzip || (ctx.server.config.staticFile.fileCache === false)) {
+            return await this.servedFromFileAsync(ctx, absPath, mimeType, isGzip, stat);
+        }
+        return await this.servedFromServerFileCacheAsync(ctx, absPath, mimeType, stat, cachePath);
     }
     /**
      * Resolves and serves a static file for the request, using the memory cache when available. Responds
@@ -453,23 +432,21 @@ class MimeHandler {
      * @param maybeDir Optional base directory to resolve the request path against instead of the server's mapped path.
      * @returns Promise that resolves when the response has been handled.
      */
-    static renderAsync(ctx, mimeType, maybeDir) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const cachePath = ctx.server.config.staticFile.fileCache ? this.getCachePath(ctx) : undefined;
-            const useFullOptimization = ctx.server.config.useFullOptimization;
-            if (cachePath) {
-                if (useFullOptimization && this._mamCache.has(cachePath)) {
-                    return this._sendFromMemCache(ctx, mimeType, this._mamCache.get(cachePath));
-                }
+    static async renderAsync(ctx, mimeType, maybeDir) {
+        const cachePath = ctx.server.config.staticFile.fileCache ? this.getCachePath(ctx) : undefined;
+        const useFullOptimization = ctx.server.config.useFullOptimization;
+        if (cachePath) {
+            if (useFullOptimization && this._mamCache.has(cachePath)) {
+                return this._sendFromMemCache(ctx, mimeType, this._mamCache.get(cachePath));
             }
-            const absPath = typeof (maybeDir) === "string" && maybeDir ? _path.resolve(`${maybeDir}/${ctx.path}`) : ctx.server.mapPath(ctx.path);
-            const desc = yield this._fileInfo.statAsync(absPath);
-            if (ctx.isDisposed)
-                return;
-            if (!desc.stats)
-                return ctx.next(404, true);
-            yield this._renderAsync(ctx, mimeType, absPath, desc.stats, cachePath || "");
-        });
+        }
+        const absPath = typeof (maybeDir) === "string" && maybeDir ? _path.resolve(`${maybeDir}/${ctx.path}`) : ctx.server.mapPath(ctx.path);
+        const desc = await this._fileInfo.statAsync(absPath);
+        if (ctx.isDisposed)
+            return;
+        if (!desc.stats)
+            return ctx.next(404, true);
+        await this._renderAsync(ctx, mimeType, absPath, desc.stats, cachePath || "");
     }
 }
 MimeHandler._mamCache = new Map();
@@ -516,13 +493,11 @@ class HttpMimeHandler {
      * @param maybeDir Optional base directory to resolve the request path against.
      * @returns Promise that resolves when the response has been handled.
      */
-    renderAsync(ctx, maybeDir) {
-        return __awaiter(this, void 0, void 0, function* () {
-            if (!_mimeType.isValidExtension(ctx.extension)) {
-                return ctx.transferRequest(404);
-            }
-            return yield MimeHandler.renderAsync(ctx, _mimeType.getMimeType(ctx.extension), maybeDir);
-        });
+    async renderAsync(ctx, maybeDir) {
+        if (!_mimeType.isValidExtension(ctx.extension)) {
+            return ctx.transferRequest(404);
+        }
+        return await MimeHandler.renderAsync(ctx, _mimeType.getMimeType(ctx.extension), maybeDir);
     }
 }
 exports.HttpMimeHandler = HttpMimeHandler;

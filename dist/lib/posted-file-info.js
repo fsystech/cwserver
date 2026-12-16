@@ -51,15 +51,6 @@ var __importStar = (this && this.__importStar) || (function () {
         return result;
     };
 })();
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.PostedFileInfo = void 0;
 // 10:11 PM 2/7/2026
@@ -169,12 +160,10 @@ class PostedFileInfo {
      *
      * @returns A Promise resolving to a Buffer with the file contents.
      */
-    readAsync() {
-        return __awaiter(this, void 0, void 0, function* () {
-            if (!this.validate(this._tempFile))
-                return null;
-            return yield _fsp.readFile(this._tempFile);
-        });
+    async readAsync() {
+        if (!this.validate(this._tempFile))
+            return null;
+        return await _fsp.readFile(this._tempFile);
     }
     /**
      * Synchronously moves the temp file to the given path by copying then deleting it, and marks it as
@@ -197,17 +186,15 @@ class PostedFileInfo {
      * @param absPath Absolute destination path.
      * @returns A Promise that resolves when the move attempt is done.
      */
-    saveAsAsync(absPath) {
-        return __awaiter(this, void 0, void 0, function* () {
-            if (!this.validate(this._tempFile))
-                return;
-            try {
-                yield fsw.moveFileAsync(this._tempFile, absPath);
-            }
-            catch (_a) { }
-            this._tempFile = null;
-            this._isMoved = true;
-        });
+    async saveAsAsync(absPath) {
+        if (!this.validate(this._tempFile))
+            return;
+        try {
+            await fsw.moveFileAsync(this._tempFile, absPath);
+        }
+        catch { }
+        this._tempFile = null;
+        this._isMoved = true;
     }
     /** @deprecated Use {@link saveAsAsync} */
     saveAs(absPath, next) {

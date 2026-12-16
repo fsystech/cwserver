@@ -51,15 +51,6 @@ var __importStar = (this && this.__importStar) || (function () {
         return result;
     };
 })();
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.Template = exports.TemplateCore = void 0;
 exports.templateNext = templateNext;
@@ -381,30 +372,28 @@ class TemplateParser {
      * @param str Template source text.
      * @returns A promise resolving to the template with all attachments inlined.
      */
-    static implimentAttachment(appRoot, str) {
-        return __awaiter(this, void 0, void 0, function* () {
-            if (!_RE_ATTACH.test(str))
-                return str;
-            const match = ExportAttachMatch(str);
-            if (!match)
-                return str;
-            // read every attachment in parallel, then replace them in order
-            const contents = yield Promise.all(match.map((orgMatch) => __awaiter(this, void 0, void 0, function* () {
-                const path = orgMatch.replace(/#attach/gi, "").replace(/\r\n/gi, "").trim();
-                const abspath = getSafeTemplatePath(appRoot, path);
-                const { exists, url } = yield _fileInfo.existsAsync(abspath);
-                if (!exists) {
-                    throw new Error(`Attachement ${path} not found...`);
-                }
-                return yield _fsp.readFile(url, "utf8");
-            })));
-            for (let i = 0; i < match.length; i++) {
-                // \n is reuired for tailing gurd
-                const data = contents[i] + "\n";
-                str = str.replace(match[i], () => data);
-            }
+    static async implimentAttachment(appRoot, str) {
+        if (!_RE_ATTACH.test(str))
             return str;
-        });
+        const match = ExportAttachMatch(str);
+        if (!match)
+            return str;
+        // read every attachment in parallel, then replace them in order
+        const contents = await Promise.all(match.map(async (orgMatch) => {
+            const path = orgMatch.replace(/#attach/gi, "").replace(/\r\n/gi, "").trim();
+            const abspath = getSafeTemplatePath(appRoot, path);
+            const { exists, url } = await _fileInfo.existsAsync(abspath);
+            if (!exists) {
+                throw new Error(`Attachement ${path} not found...`);
+            }
+            return await _fsp.readFile(url, "utf8");
+        }));
+        for (let i = 0; i < match.length; i++) {
+            // \n is reuired for tailing gurd
+            const data = contents[i] + "\n";
+            str = str.replace(match[i], () => data);
+        }
+        return str;
     }
     /**
      * Merges placeholder implementations from a child template into the parent body by replacing each
@@ -446,31 +435,29 @@ class TemplateParser {
      * @param str Source of the starting template.
      * @returns A promise resolving to the template sources ordered from the child to the root parent.
      */
-    static prepareTemplate(appRoot, str) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const templats = [];
-            for (let depth = 0; depth < MAX_TEMPLATE_DEPTH; depth++) {
-                const match = ExportExtendMatch(str);
-                if (!match) {
-                    templats.push(str);
-                    return templats;
-                }
-                const found = match[1];
-                if (!found || (found && found.trim().length === 0)) {
-                    throw new Error("Invalid template format...");
-                }
-                const path = found.replace(/#extends/gi, "").replace(/\r\n/gi, "").replace(/\n/gi, "").trim();
-                const abspath = getSafeTemplatePath(appRoot, path);
-                const { exists } = yield _fileInfo.existsAsync(abspath);
-                if (!exists) {
-                    throw new Error(`Template ${path} not found...`);
-                }
-                templats.push(str.replace(match[0], () => ""));
-                const data = yield _fsp.readFile(abspath, "utf8");
-                str = data.replace(/^\uFEFF/, '');
+    static async prepareTemplate(appRoot, str) {
+        const templats = [];
+        for (let depth = 0; depth < MAX_TEMPLATE_DEPTH; depth++) {
+            const match = ExportExtendMatch(str);
+            if (!match) {
+                templats.push(str);
+                return templats;
             }
-            throw new Error(`Template extends depth exceeded ${MAX_TEMPLATE_DEPTH}...`);
-        });
+            const found = match[1];
+            if (!found || (found && found.trim().length === 0)) {
+                throw new Error("Invalid template format...");
+            }
+            const path = found.replace(/#extends/gi, "").replace(/\r\n/gi, "").replace(/\n/gi, "").trim();
+            const abspath = getSafeTemplatePath(appRoot, path);
+            const { exists } = await _fileInfo.existsAsync(abspath);
+            if (!exists) {
+                throw new Error(`Template ${path} not found...`);
+            }
+            templats.push(str.replace(match[0], () => ""));
+            const data = await _fsp.readFile(abspath, "utf8");
+            str = data.replace(/^\uFEFF/, '');
+        }
+        throw new Error(`Template extends depth exceeded ${MAX_TEMPLATE_DEPTH}...`);
     }
     /**
      * Resolves template inheritance by merging child templates into their parent templates through
@@ -481,37 +468,33 @@ class TemplateParser {
      * @returns A promise resolving to the fully merged template, or the input unchanged when it has no "#extends"
      *   directive.
      */
-    static implimentTemplateExtend(appRoot, str) {
-        return __awaiter(this, void 0, void 0, function* () {
-            if (!_RE_EXTENDS.test(str))
-                return str;
-            const templates = yield this.prepareTemplate(appRoot, str);
-            const templatesLength = templates.length - 1;
-            const startTagPattern = /<placeholder[^>]*>/gi;
-            let parentTemplate = templates[templatesLength].replace(/\r\n/gi, '8rngx8').replace(/\n/gi, '8ngx8');
-            let body = parentTemplate;
-            for (let i = templatesLength - 1; i >= 0; i--) {
-                const currentTemplate = templates[i].replace(/\r\n/gi, '8rngx8').replace(/\n/gi, '8ngx8');
-                const matches = parentTemplate.match(startTagPattern);
-                if (matches === null || (matches && matches.length === 0)) {
-                    throw new Error("Invalid master template. No placeholder tag found.");
-                }
-                parentTemplate = currentTemplate;
-                body = this.mergeTemplate(matches, parentTemplate, body);
+    static async implimentTemplateExtend(appRoot, str) {
+        if (!_RE_EXTENDS.test(str))
+            return str;
+        const templates = await this.prepareTemplate(appRoot, str);
+        const templatesLength = templates.length - 1;
+        const startTagPattern = /<placeholder[^>]*>/gi;
+        let parentTemplate = templates[templatesLength].replace(/\r\n/gi, '8rngx8').replace(/\n/gi, '8ngx8');
+        let body = parentTemplate;
+        for (let i = templatesLength - 1; i >= 0; i--) {
+            const currentTemplate = templates[i].replace(/\r\n/gi, '8rngx8').replace(/\n/gi, '8ngx8');
+            const matches = parentTemplate.match(startTagPattern);
+            if (matches === null || (matches && matches.length === 0)) {
+                throw new Error("Invalid master template. No placeholder tag found.");
             }
-            return body.replace(/8rngx8/gi, "\r\n").replace(/8ngx8/gi, "\n");
-        });
+            parentTemplate = currentTemplate;
+            body = this.mergeTemplate(matches, parentTemplate, body);
+        }
+        return body.replace(/8rngx8/gi, "\r\n").replace(/8ngx8/gi, "\n");
     }
     /**
      * Resolve `#extends` and `#attach` directives.
      * Rejects when a template/attachment is missing or malformed.
      */
-    static parseAsync(appRoot, str) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const istr = yield this.implimentTemplateExtend(appRoot, str);
-            const astr = yield this.implimentAttachment(appRoot, istr);
-            return astr.replace(/^\s*$(?:\r\n?|\n)/gm, "\n");
-        });
+    static async parseAsync(appRoot, str) {
+        const istr = await this.implimentTemplateExtend(appRoot, str);
+        const astr = await this.implimentAttachment(appRoot, istr);
+        return astr.replace(/^\s*$(?:\r\n?|\n)/gm, "\n");
     }
 }
 class TemplateCore {
@@ -532,7 +515,11 @@ class TemplateCore {
             app_template_ctx_1.TemplateCtx.setCtx(sandBox, templateNext);
             const scriptStr = `cw.setCtx("${sandBox}", async function( ctx, next, isCompressed ){\nlet __v8val = "";\nctx.write = function( str ) { __v8val += str; }\ntry{\n ${str}\nreturn next( ctx, __v8val, isCompressed ), __v8val = null;\n\n}catch( ex ){\n ctx.addError(ex);\nreturn ctx.next(500);\n}\n});`;
             // FIXED: Do NOT pass ...global. Whitelist only explicitly safe variables.
-            executeTemplateScript(scriptStr, Object.assign(Object.assign({}, vimCtx), { Buffer, cw: app_template_ctx_1.TemplateCtx }));
+            executeTemplateScript(scriptStr, {
+                ...vimCtx,
+                Buffer, // Safe to expose explicitly if needed
+                cw: app_template_ctx_1.TemplateCtx, // Template context
+            });
             // executeTemplateScript(scriptStr, {
             //     ...vimCtx,
             //     ...global,       // includes standard globals
@@ -631,17 +618,15 @@ class TemplateCore {
      * Resolve directives (`#extends`, `#attach`) and compile the script (if any).
      * Rejects when a template is missing or malformed.
      */
-    static runAsync(ctx, appRoot, str) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const isTemplate = this.isTemplate(str);
-            const fstr = isTemplate ? yield TemplateParser.parseAsync(appRoot, str) : str;
-            if (this.isScript(fstr)) {
-                return this.compileScript(this.parseScript(fstr.replace(/<script runat="template-engine">([\s\S]+?)<\/script>/gi, (match) => {
-                    return match.replace(/<script runat="template-engine">/gi, "{%").replace(/<\/script>/gi, "%}");
-                })), ctx.server.createVimContext());
-            }
-            return { str: fstr, isScript: false, isTemplate };
-        });
+    static async runAsync(ctx, appRoot, str) {
+        const isTemplate = this.isTemplate(str);
+        const fstr = isTemplate ? await TemplateParser.parseAsync(appRoot, str) : str;
+        if (this.isScript(fstr)) {
+            return this.compileScript(this.parseScript(fstr.replace(/<script runat="template-engine">([\s\S]+?)<\/script>/gi, (match) => {
+                return match.replace(/<script runat="template-engine">/gi, "{%").replace(/<\/script>/gi, "%}");
+            })), ctx.server.createVimContext());
+        }
+        return { str: fstr, isScript: false, isTemplate };
     }
     /** @deprecated Use {@link runAsync} */
     static run(ctx, appRoot, str, next) {
@@ -657,18 +642,16 @@ exports.TemplateCore = TemplateCore;
  * @param cachePath Path of the cache file.
  * @returns A promise resolving to true if the cache file exists and is still valid, otherwise false.
  */
-function canReadFileCache(filePath, cachePath) {
-    return __awaiter(this, void 0, void 0, function* () {
-        const { exists } = yield _fileInfo.existsAsync(cachePath);
-        if (!exists)
-            return false;
-        if (yield fsw.compareFileAsync(filePath, cachePath)) {
-            yield _fsp.unlink(cachePath);
-            _fileInfo.rmove(cachePath);
-            return false;
-        }
-        return true;
-    });
+async function canReadFileCache(filePath, cachePath) {
+    const { exists } = await _fileInfo.existsAsync(cachePath);
+    if (!exists)
+        return false;
+    if (await fsw.compareFileAsync(filePath, cachePath)) {
+        await _fsp.unlink(cachePath);
+        _fileInfo.rmove(cachePath);
+        return false;
+    }
+    return true;
 }
 /**
  * Converts a compiler result into a cache entry holding either the compiled sandbox or the plain html.
@@ -690,10 +673,10 @@ class TemplateLink {
     static processResponse(status) {
         let responder = this._responders.get(status.code);
         if (!responder) {
-            responder = (ctx, body, isCompressed) => __awaiter(this, void 0, void 0, function* () {
+            responder = async (ctx, body, isCompressed) => {
                 if (isCompressed && isCompressed === true) {
                     try {
-                        const buff = yield _gzipAsync(Buffer.from(body));
+                        const buff = await _gzipAsync(Buffer.from(body));
                         if (!ctx.isDisposed) {
                             ctx.res.type("html").noCache().status(status.code, {
                                 'Content-Encoding': 'gzip',
@@ -711,7 +694,7 @@ class TemplateLink {
                         'Content-Length': Buffer.byteLength(body)
                     }).end(body);
                 }
-            });
+            };
             this._responders.set(status.code, responder);
         }
         return responder;
@@ -733,14 +716,12 @@ class TemplateLink {
      * @param url Absolute path of the template file.
      * @returns A promise resolving to the compiler result.
      */
-    static _readSource(ctx, url) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const data = yield _fsp.readFile(url, "utf8");
-            const result = yield TemplateCore.runAsync(ctx, ctx.server.getPublic(), data.replace(/^\uFEFF/, ''));
-            if (result.err)
-                throw result.err;
-            return result;
-        });
+    static async _readSource(ctx, url) {
+        const data = await _fsp.readFile(url, "utf8");
+        const result = await TemplateCore.runAsync(ctx, ctx.server.getPublic(), data.replace(/^\uFEFF/, ''));
+        if (result.err)
+            throw result.err;
+        return result;
     }
     /**
      * Sends the response for a cache entry: runs its compiled sandbox function, or writes the plain html.
@@ -751,64 +732,58 @@ class TemplateLink {
      * @param entry Compiled or plain template entry to respond with.
      * @returns A promise that resolves once the response has been handled.
      */
-    static _respondAsync(ctx, status, entry) {
-        return __awaiter(this, void 0, void 0, function* () {
-            if (entry.sandBox) {
+    static async _respondAsync(ctx, status, entry) {
+        if (entry.sandBox) {
+            try {
+                // sandbox function handles its own errors (ctx.addError + ctx.next(500))
+                await entry.sandBox(ctx, this.processResponse(status));
+            }
+            catch (e) {
+                ctx.transferError(e);
+            }
+            return;
+        }
+        ctx.res.type("html").noCache().status(status.code).end(entry.html);
+    }
+    /** `template.cache = false`: compile on every request. */
+    static async tryLive(ctx, path, status) {
+        try {
+            const { exists, url } = await _fileInfo.existsAsync(path);
+            if (!exists)
+                return ctx.next(404);
+            const result = await this._readSource(ctx, url);
+            if (result.sandBox) {
                 try {
-                    // sandbox function handles its own errors (ctx.addError + ctx.next(500))
-                    yield entry.sandBox(ctx, this.processResponse(status));
+                    await result.sandBox(ctx, this.processResponse(status), false);
                 }
                 catch (e) {
                     ctx.transferError(e);
                 }
                 return;
             }
-            ctx.res.type("html").noCache().status(status.code).end(entry.html);
-        });
-    }
-    /** `template.cache = false`: compile on every request. */
-    static tryLive(ctx, path, status) {
-        return __awaiter(this, void 0, void 0, function* () {
-            try {
-                const { exists, url } = yield _fileInfo.existsAsync(path);
-                if (!exists)
-                    return ctx.next(404);
-                const result = yield this._readSource(ctx, url);
-                if (result.sandBox) {
-                    try {
-                        yield result.sandBox(ctx, this.processResponse(status), false);
-                    }
-                    catch (e) {
-                        ctx.transferError(e);
-                    }
-                    return;
-                }
-                ctx.res.type("html").status(200).noCache().send(result.str);
-            }
-            catch (e) {
-                ctx.transferError(e);
-            }
-        });
+            ctx.res.type("html").status(200).noCache().send(result.str);
+        }
+        catch (e) {
+            ctx.transferError(e);
+        }
     }
     /** `template.cacheType = "MEM"` */
-    static tryMemCache(ctx, path, status) {
-        return __awaiter(this, void 0, void 0, function* () {
-            try {
-                const key = this._getCacheMape(path);
-                let entry = this._tw.get(key);
-                if (!entry) {
-                    const { exists, url } = yield _fileInfo.existsAsync(path);
-                    if (!exists)
-                        return ctx.next(404);
-                    entry = toEntry(yield this._readSource(ctx, url));
-                    this._tw.set(key, entry);
-                }
-                return this._respondAsync(ctx, status, entry);
+    static async tryMemCache(ctx, path, status) {
+        try {
+            const key = this._getCacheMape(path);
+            let entry = this._tw.get(key);
+            if (!entry) {
+                const { exists, url } = await _fileInfo.existsAsync(path);
+                if (!exists)
+                    return ctx.next(404);
+                entry = toEntry(await this._readSource(ctx, url));
+                this._tw.set(key, entry);
             }
-            catch (e) {
-                ctx.transferError(e);
-            }
-        });
+            return this._respondAsync(ctx, status, entry);
+        }
+        catch (e) {
+            ctx.transferError(e);
+        }
     }
     /**
      * Loads a template entry from a valid cache file, or compiles the source and writes a new cache file.
@@ -819,57 +794,53 @@ class TemplateLink {
      * @param filePath Path of the source template file.
      * @returns A promise resolving to the template entry.
      */
-    static _loadFileCacheOrLive(ctx, cacheKey, filePath) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const cachePath = `${filePath}.cach`;
-            const useFullOptimization = ctx.server.config.useFullOptimization;
-            let entry;
-            if (!(yield canReadFileCache(filePath, cachePath))) {
-                const result = yield this._readSource(ctx, filePath);
+    static async _loadFileCacheOrLive(ctx, cacheKey, filePath) {
+        const cachePath = `${filePath}.cach`;
+        const useFullOptimization = ctx.server.config.useFullOptimization;
+        let entry;
+        if (!await canReadFileCache(filePath, cachePath)) {
+            const result = await this._readSource(ctx, filePath);
+            entry = toEntry(result);
+            await _fsp.writeFile(cachePath, result.str);
+            // `cachePath` has been just created. forget the old "not exists" stat.
+            _fileInfo.rmove(cachePath);
+        }
+        else {
+            const data = await _fsp.readFile(cachePath, "utf8");
+            if (TemplateCore.isScriptTemplate(data)) {
+                const result = TemplateCore.compileScript(data, ctx.server.createVimContext());
+                if (result.err)
+                    throw result.err;
                 entry = toEntry(result);
-                yield _fsp.writeFile(cachePath, result.str);
-                // `cachePath` has been just created. forget the old "not exists" stat.
-                _fileInfo.rmove(cachePath);
             }
             else {
-                const data = yield _fsp.readFile(cachePath, "utf8");
-                if (TemplateCore.isScriptTemplate(data)) {
-                    const result = TemplateCore.compileScript(data, ctx.server.createVimContext());
-                    if (result.err)
-                        throw result.err;
-                    entry = toEntry(result);
-                }
-                else {
-                    entry = { html: data };
-                }
+                entry = { html: data };
             }
-            if (useFullOptimization) {
-                this._tw.set(cacheKey, entry);
-            }
-            return entry;
-        });
+        }
+        if (useFullOptimization) {
+            this._tw.set(cacheKey, entry);
+        }
+        return entry;
     }
     /** `template.cacheType = "FILE"` (default) */
-    static tryFileCacheOrLive(ctx, path, status) {
-        return __awaiter(this, void 0, void 0, function* () {
-            try {
-                const cacheKey = this._getCacheMape(path);
-                if (ctx.server.config.useFullOptimization) {
-                    const entry = this._tw.get(cacheKey);
-                    if (entry) {
-                        ctx.res.setHeader('x-served-from', 'mem-cache');
-                        return this._respondAsync(ctx, status, entry);
-                    }
+    static async tryFileCacheOrLive(ctx, path, status) {
+        try {
+            const cacheKey = this._getCacheMape(path);
+            if (ctx.server.config.useFullOptimization) {
+                const entry = this._tw.get(cacheKey);
+                if (entry) {
+                    ctx.res.setHeader('x-served-from', 'mem-cache');
+                    return this._respondAsync(ctx, status, entry);
                 }
-                const { exists, url } = yield _fileInfo.existsAsync(path);
-                if (!exists)
-                    return ctx.next(404);
-                return this._respondAsync(ctx, status, yield this._loadFileCacheOrLive(ctx, cacheKey, url));
             }
-            catch (e) {
-                ctx.transferError(e);
-            }
-        });
+            const { exists, url } = await _fileInfo.existsAsync(path);
+            if (!exists)
+                return ctx.next(404);
+            return this._respondAsync(ctx, status, await this._loadFileCacheOrLive(ctx, cacheKey, url));
+        }
+        catch (e) {
+            ctx.transferError(e);
+        }
     }
 }
 TemplateLink._tw = new Map();

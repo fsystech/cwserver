@@ -48,18 +48,17 @@ const CONTROL_CHARS_REGEX = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
  * serialization fails or produces no result.
  */
 function safeJsonStringify(value) {
-    var _a;
     try {
-        return (_a = JSON.stringify(value, (key, val) => {
+        return JSON.stringify(value, (key, val) => {
             if (UNSAFE_PROPERTY_KEYS.has(key))
                 return undefined;
             // tslint:disable-next-line: typeof-compare (tslint 5.x predates bigint)
             if (typeof (val) === 'bigint')
                 return val.toString();
             return val;
-        })) !== null && _a !== void 0 ? _a : "";
+        }) ?? "";
     }
-    catch (_b) {
+    catch {
         return "";
     }
 }
@@ -78,7 +77,7 @@ function safeJsonParse(json) {
             return value;
         });
     }
-    catch (_a) {
+    catch {
         return undefined;
     }
 }

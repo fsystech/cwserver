@@ -51,15 +51,6 @@ var __importStar = (this && this.__importStar) || (function () {
         return result;
     };
 })();
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -210,7 +201,7 @@ class JSONW {
         try {
             return JSON.parse(text, reviver);
         }
-        catch (_a) {
+        catch {
             return undefined;
         }
     }
@@ -335,7 +326,7 @@ class Util {
      */
     static createGzip(level) {
         return _zlib.createGzip({
-            level: level !== null && level !== void 0 ? level : _zlib.constants.Z_BEST_COMPRESSION
+            level: level ?? _zlib.constants.Z_BEST_COMPRESSION
         });
     }
     /**
@@ -346,22 +337,20 @@ class Util {
      * @param res Response to write the compressed data to.
      * @returns Promise that resolves when the stream finishes and rejects on stream errors.
      */
-    static writeGzipStreamAsync(phypath, res) {
-        return __awaiter(this, void 0, void 0, function* () {
-            res.status(200, {
-                'Content-Encoding': 'gzip'
-            });
-            let rstream = null;
-            try {
-                rstream = _fs.createReadStream(phypath);
-                yield pipelineAsync(rstream, Util.createGzip(), res);
-            }
-            finally {
-                if (rstream) {
-                    (0, destroy_1.default)(rstream);
-                }
-            }
+    static async writeGzipStreamAsync(phypath, res) {
+        res.status(200, {
+            'Content-Encoding': 'gzip'
         });
+        let rstream = null;
+        try {
+            rstream = _fs.createReadStream(phypath);
+            await pipelineAsync(rstream, Util.createGzip(), res);
+        }
+        finally {
+            if (rstream) {
+                (0, destroy_1.default)(rstream);
+            }
+        }
     }
     /**
      * Gzip-compresses a file or in-memory data and writes it to a cache file, cleaning up all streams
@@ -371,22 +360,20 @@ class Util {
      * @param cachePath Path of the gzip file to write.
      * @returns Promise that resolves when the compressed file has been written.
      */
-    static compressAsync(absPath, cachePath) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const rstream = typeof absPath === "string"
-                ? _fs.createReadStream(absPath)
-                : node_stream_1.Readable.from(absPath);
-            const gzip = Util.createGzip();
-            const wstream = fsCompat.createWriteStream(cachePath);
-            try {
-                yield pipelineAsync(rstream, gzip, wstream);
-            }
-            finally {
-                (0, destroy_1.default)(rstream);
-                (0, destroy_1.default)(gzip);
-                (0, destroy_1.default)(wstream);
-            }
-        });
+    static async compressAsync(absPath, cachePath) {
+        const rstream = typeof absPath === "string"
+            ? _fs.createReadStream(absPath)
+            : node_stream_1.Readable.from(absPath);
+        const gzip = Util.createGzip();
+        const wstream = fsCompat.createWriteStream(cachePath);
+        try {
+            await pipelineAsync(rstream, gzip, wstream);
+        }
+        finally {
+            (0, destroy_1.default)(rstream);
+            (0, destroy_1.default)(gzip);
+            (0, destroy_1.default)(wstream);
+        }
     }
     /**
      * Sets a 200 status and streams a file to the response. Stream errors are passed to ctx.transferError
@@ -396,28 +383,26 @@ class Util {
      * @param ctx Request context whose response receives the data.
      * @returns Promise that resolves when streaming finishes or is skipped.
      */
-    static pipeOutputStreamAsync(absPath, ctx) {
-        return __awaiter(this, void 0, void 0, function* () {
+    static async pipeOutputStreamAsync(absPath, ctx) {
+        if (ctx.isDisposed)
+            return;
+        const response = ctx.res;
+        response.status(200);
+        let openenedFile = null;
+        try {
+            openenedFile = _fs.createReadStream(absPath);
+            await pipelineAsync(openenedFile, response);
+        }
+        catch (ex) {
             if (ctx.isDisposed)
                 return;
-            const response = ctx.res;
-            response.status(200);
-            let openenedFile = null;
-            try {
-                openenedFile = _fs.createReadStream(absPath);
-                yield pipelineAsync(openenedFile, response);
+            ctx.transferError(ex);
+        }
+        finally {
+            if (openenedFile) {
+                (0, destroy_1.default)(openenedFile);
             }
-            catch (ex) {
-                if (ctx.isDisposed)
-                    return;
-                ctx.transferError(ex);
-            }
-            finally {
-                if (openenedFile) {
-                    (0, destroy_1.default)(openenedFile);
-                }
-            }
-        });
+        }
     }
     /**
      * Sends a file as the response, replying 404 if it does not exist. Sets the content type (default
@@ -428,19 +413,17 @@ class Util {
      * @param contentType Optional Content-Type header; defaults to text/html; charset=UTF-8.
      * @returns Promise that resolves when the response has been written.
      */
-    static sendResponseAsync(ctx, reqPath, contentType) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const e = yield (0, fsw_1.isExistsAsync)(reqPath);
-            if (ctx.isDisposed)
-                return;
-            if (!e.exists) {
-                return ctx.next(404, true);
-            }
-            ctx.res.status(200, {
-                'Content-Type': contentType || 'text/html; charset=UTF-8'
-            });
-            return yield this.pipeOutputStreamAsync(e.url, ctx);
+    static async sendResponseAsync(ctx, reqPath, contentType) {
+        const e = await (0, fsw_1.isExistsAsync)(reqPath);
+        if (ctx.isDisposed)
+            return;
+        if (!e.exists) {
+            return ctx.next(404, true);
+        }
+        ctx.res.status(200, {
+            'Content-Type': contentType || 'text/html; charset=UTF-8'
         });
+        return await this.pipeOutputStreamAsync(e.url, ctx);
     }
     /**
      * Extracts the lower-cased file extension (text after the last dot) from a path.

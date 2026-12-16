@@ -714,61 +714,68 @@ The callback style `errHandler` argument of the `fsw` wrappers is now optional.
 
 ### Current numbers
 
-Measured on 2026-12-10 with `autocannon` 8 (64 connections, 10 s per scenario after a 2 s warm-up), one
-Node.js process (v26.14), production config (`isDebug: false`, `useFullOptimization: true`), on an
-Intel Core i7-13700 (24 threads, 32 GB, Windows 11). The project was scaffolded by `createProjectTemplate()`.
-Each column is the mean of two runs, and the two builds were run alternately.
+One cwserver process handles **62,000-75,000 requests per second** on a desktop Core i7. That is 84-91% of
+plain `node:http`, and 5-14% behind Fastify.
 
-| Scenario | Previous commit (`0898d34`) | This release | Change |
-| --- | ---: | ---: | ---: |
-| Template page (`/`, `#extends`) | 21 900 req/s | 22 300 req/s | +1.5 % |
-| Error page (404) | 28 900 req/s | 29 900 req/s | +3.6 % |
-| Static file (`/static/css/test-1.css`), no gzip | 33 900 req/s | 33 300 req/s | −1.8 % |
-| JSON response (≈ 14 KB, gzip) | 21 500 req/s | 21 800 req/s | +1.3 % |
-| `POST` JSON + body parser | 39 600 req/s | 40 000 req/s | +1.0 % |
+![Requests per second for node:http, Fastify and cwserver](benchmark/charts/throughput.svg)
 
-p99 latency was 3-6 ms in every scenario for both builds. The differences are within run-to-run noise
-(about ±3 %): the bug fixes in this release make no measurable difference to throughput, in either direction.
+| Connections | Response | `node:http` req/s | Fastify req/s | **cwserver** req/s | cwserver average latency | cwserver P99 latency |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 10 | Plain text | 83,372 | 80,346 | **75,200** | 0.13 ms | 0.20 ms |
+| 10 | JSON | 79,607 | 78,240 | **72,160** | 0.14 ms | 0.23 ms |
+| 100 | Plain text | 86,193 | 82,003 | **74,701** | 1.31 ms | 2.63 ms |
+| 100 | JSON | 83,843 | 82,144 | **71,567** | 1.36 ms | 2.85 ms |
+| 500 | Plain text | 82,097 | 79,613 | **68,832** | 7.16 ms | 14.76 ms |
+| 500 | JSON | 79,072 | 78,995 | **68,690** | 6.92 ms | 15.82 ms |
+| 1,000 | Plain text | 73,261 | 69,202 | **62,149** | 15.26 ms | 29.40 ms |
+| 1,000 | JSON | 72,986 | 69,005 | **65,664** | 14.55 ms | 19.55 ms |
+
+- **P99 latency:** level with Fastify at 10 connections, and 1.5 to 2 times Fastify's at 100 and 500.
+- **CPU:** every server used one full core. To go beyond one process, run several with Node's `cluster` module.
+- **Memory:** 133-169 MB for cwserver, 75-116 MB for Fastify and 58-101 MB for `node:http`.
+- **Errors:** none for cwserver or Fastify. `node:http` had 197 refused connections in one run, when 1,000
+  clients connected at once.
+
+Measured on 2026-12-16 with Node.js 26.14.0, Fastify 5.12.10 and autocannon 9.0.0 on an Intel Core i7-13700
+(32 GB, Windows 11), using cwserver commit `93ee5db`. Each number is the median of three 10-second runs. The
+responses are tiny, so this shows framework overhead; an application that queries a database will see much
+smaller differences.
+
+The [benchmark report](benchmark/README.md) has the latency, CPU and memory charts, the full method, the raw
+results and the scripts to run it yourself.
 
 > JSON responses smaller than `COMPRESSION_THRESHOLD` (8 KiB by default) are sent uncompressed even when
 > you pass `'gzip'`, so a gzip benchmark needs a payload above that size.
 
-<details>
-<summary>Per-run results and method</summary>
+### Gains in this release
 
-Requests per second, with p99 latency in brackets. The runs are listed in the order they were made.
-Every run had 0 socket errors, and every response had the expected status (2xx, or 404 for the error-page
-scenario).
+Requests per second before (`48d7283`) and after this release's performance work, with 128 keep-alive
+connections and the production config:
 
-| Scenario | Previous, run 1 | This release, run 1 | Previous, run 2 | This release, run 2 |
-| --- | ---: | ---: | ---: | ---: |
-| Template page (`/`, `#extends`) | 21 832 (5 ms) | 22 268 (5 ms) | 22 056 (4 ms) | 22 283 (4 ms) |
-| Error page (404) | 28 703 (3 ms) | 30 036 (3 ms) | 29 003 (3 ms) | 29 733 (3 ms) |
-| Static file, no gzip | 33 779 (3 ms) | 33 491 (3 ms) | 33 956 (3 ms) | 33 014 (3 ms) |
-| JSON response, gzip | 21 338 (6 ms) | 21 888 (6 ms) | 21 698 (6 ms) | 21 709 (6 ms) |
-| `POST` JSON + body parser | 39 802 (3 ms) | 40 351 (3 ms) | 39 318 (3 ms) | 39 553 (3 ms) |
+| Scenario | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| JSON response | 47,391 | 75,055 | +58% |
+| Route with a parameter (`/user/:id/*`) | 44,927 | 70,988 | +58% |
+| JSON response with security headers | 43,632 | 65,520 | +50% |
+| Small static file | 32,548 | 51,858 | +59% |
+| Error page (404) | 28,016 | 45,021 | +61% |
 
-How it was run:
+These come from a separate test on the same machine, so compare them with each other and not with the table
+above. The gains come from:
 
-- Both builds are the compiled `dist/` output, loaded by the same `server.js` and serving the same project.
-  The only difference between runs is which `dist/index.js` gets loaded.
-- The project is the stock `createProjectTemplate()` output with `isDebug` set to `false`. One view adds
-  `GET /json-gzip` (`ctx.res.json(payload, 'gzip')`, 300 small objects, ≈ 14 KB raw, ≈ 1.5 KB gzipped) and
-  `POST /echo` (`getBodyParser()` → `parseAsync()` → `res.json(parser.getJson())`).
-- autocannon runs on the same machine as the server. Each build starts in a new process, and every scenario
-  gets 2 s at 8 connections to warm up, then 10 s at 64 connections.
-- Two earlier runs were thrown out. Right after a build was unpacked into a temp folder, its static-file and
-  gzip scenarios ran about 4× slower. The code was identical and a repeat run was normal again, so this was
-  the machine (most likely antivirus scanning the new files), not cwserver. To get stable numbers, do one
-  warm-up pass after copying a build.
-
-</details>
+- **Native `async`/`await`.** The build targets ES2021 instead of ES6, so async functions are no longer
+  rewritten as generators. This was the largest gain.
+- **One socket write per response.** String and JSON bodies are sent as they are, so Node joins them with
+  the headers.
+- **Less work per request.** There is no context registry, and the response `close` listener is added only
+  in debug mode.
+- **Cheaper lookups.** Plain paths skip the full URL parser, and MIME types are cached.
 
 ### Earlier optimization pass
 
 Measured with `autocannon` (64 connections, 2 vCPU container, production config `isDebug: false`),
 before → after the optimization work. These figures come from a different machine, so don't compare
-them with the table above.
+them with the tables above.
 
 | Scenario | Before | After |
 | --- | ---: | ---: |
@@ -854,6 +861,7 @@ cwserver/
 ├── index.ts              # public exports
 ├── lib/                  # framework source (TypeScript)
 ├── test/                 # mocha test suite
+├── benchmark/            # HTTP benchmark: scripts, results and report
 ├── dist/                 # compiled output + project_template
 │   └── project_template/ # files copied by createProjectTemplate()
 ├── schema.json           # JSON schema for app.config.json
@@ -869,7 +877,7 @@ cwserver/
 | `server.ts` | `initilizeServer`, `CwServer`, config model, sessions, virtual dirs, error pages |
 | `app-controller.ts`, `app-router.ts` | Controller route tables and route matching |
 | `app-view.ts` | `registerView` |
-| `context.ts` | Per-request `IContext` and context manager |
+| `context.ts` | Per-request `IContext` |
 | `request.ts`, `response.ts` | Extended `IncomingMessage` / `ServerResponse` (`inject.ts` patches the prototypes) |
 | `body-parser.ts`, `multipart-data-reader.ts`, `dicer.ts`, `posted-file-info.ts`, `data-Parser.ts` | Body and multipart parsing |
 | `session.ts`, `encryption.ts` | Sessions and crypto |

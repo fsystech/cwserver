@@ -159,7 +159,7 @@ class Encryption {
         try {
             inf.aeadKey = derived;
         }
-        catch (_a) {
+        catch {
             // Readonly crypto info cannot cache the key; derive it again on the next call.
         }
         return derived;
@@ -233,7 +233,7 @@ class Encryption {
             ]);
             return this.UTF8_DECODER.decode(decrypted);
         }
-        catch (_a) {
+        catch {
             return '';
         }
     }
@@ -281,7 +281,7 @@ class Encryption {
         try {
             decoded = decodeURIComponent(encryptedText);
         }
-        catch (_a) {
+        catch {
             return '';
         }
         return this.decrypt(decoded, inf);

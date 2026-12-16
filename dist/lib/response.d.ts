@@ -306,7 +306,6 @@ export interface IResponse extends ServerResponse {
     dispose(): void;
 }
 export declare class Response extends ServerResponse implements IResponse {
-    private _isAlive;
     private _method;
     private _cleanSocket;
     private _statusCode;
@@ -340,15 +339,12 @@ export declare class Response extends ServerResponse implements IResponse {
     /**
      * Indicates whether the response is still considered alive (usable) for further processing.
      *
-     * @returns True unless it has been explicitly marked as not alive; defaults to true.
+     * `this.socket` is not checked: it is null while a pipelined request waits for its turn. Node marks
+     * the response destroyed when it closes.
+     *
+     * @returns False once the response is closed or the client connection is gone.
      */
     get isAlive(): boolean;
-    /**
-     * Marks the response as alive or no longer alive.
-     *
-     * @param val The alive flag to store.
-     */
-    set isAlive(val: boolean);
     /**
      * Gets the HTTP method of the originating request recorded on this response.
      *
@@ -492,7 +488,7 @@ export declare class Response extends ServerResponse implements IResponse {
      * - BROTLI
      *
      * @private
-     * @param {Buffer} buffer - The response payload.
+     * @param {string | Buffer} data - The response payload.
      * @param {string} contentType - The MIME type or file extension used to determine the response Content-Type.
      * @param {CompressionType} [compress] - The compression algorithm to apply.
      * @param {(err: Error) => void} [next] - Invoked if compression fails.
